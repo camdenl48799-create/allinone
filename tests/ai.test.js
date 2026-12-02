@@ -67,37 +67,38 @@ function fakeWebLLM(opts = {}) {
   };
 }
 
-const LLAMA = 'Llama-3.2-1B-Instruct-q4f16_1-MLC';
+// The engine itself doesn't care which model; this is a stand-in name for a future ONE model.
+const MODEL = 'ONE-1-q4f16_1-MLC';
 
 describe('on-device AI engine', () => {
   beforeEach(async () => { await ai.unload(); });
 
   it('uses the 32-bit model on GPUs without 16-bit support', () => {
-    assert.equal(ai.resolveModelId(LLAMA, true), LLAMA);
-    assert.equal(ai.resolveModelId(LLAMA, false), 'Llama-3.2-1B-Instruct-q4f32_1-MLC');
+    assert.equal(ai.resolveModelId(MODEL, true), MODEL);
+    assert.equal(ai.resolveModelId(MODEL, false), 'ONE-1-q4f32_1-MLC');
   });
 
   it('downloads with progress, then becomes ready', async () => {
     global.ALLINONE_TEST_WEBLLM = fakeWebLLM();
     const seen = [];
-    const st = await ai.load(LLAMA, (p) => seen.push(p));
+    const st = await ai.load(MODEL, (p) => seen.push(p));
     assert.equal(st.status, 'ready');
     assert.deepEqual(seen, [0.25, 0.5, 1]);
     assert.ok(ai.isReady());
-    assert.equal(await ai.isDownloaded(LLAMA), true);
+    assert.equal(await ai.isDownloaded(MODEL), true);
   });
 
   it('loads the f32 version when the GPU needs it', async () => {
     const fake = fakeWebLLM({ support: { ok: true, f16: false } });
     global.ALLINONE_TEST_WEBLLM = fake;
-    const st = await ai.load(LLAMA);
-    assert.equal(st.runId, 'Llama-3.2-1B-Instruct-q4f32_1-MLC');
-    assert.deepEqual(fake.calls.created, ['Llama-3.2-1B-Instruct-q4f32_1-MLC']);
+    const st = await ai.load(MODEL);
+    assert.equal(st.runId, 'ONE-1-q4f32_1-MLC');
+    assert.deepEqual(fake.calls.created, ['ONE-1-q4f32_1-MLC']);
   });
 
   it('streams a reply word by word', async () => {
     global.ALLINONE_TEST_WEBLLM = fakeWebLLM();
-    await ai.load(LLAMA);
+    await ai.load(MODEL);
     const updates = [];
     const res = await ai.chat([{ role: 'user', content: 'why is the sky blue?' }], (t) => updates.push(t));
     assert.equal(res.text, 'The sky looks blue because air scatters blue light.');
@@ -107,7 +108,7 @@ describe('on-device AI engine', () => {
 
   it('can be stopped partway', async () => {
     global.ALLINONE_TEST_WEBLLM = fakeWebLLM({ reply: 'one two three four five six seven eight nine ten' });
-    await ai.load(LLAMA);
+    await ai.load(MODEL);
     const res = await ai.chat([{ role: 'user', content: 'count' }], (t) => { if (t.split(' ').length === 3) ai.stop(); });
     assert.equal(res.stopped, true);
     assert.ok(res.text.split(' ').length < 10);
@@ -115,24 +116,24 @@ describe('on-device AI engine', () => {
 
   it('says clearly when it can\'t run (no WebGPU)', async () => {
     global.ALLINONE_TEST_WEBLLM = fakeWebLLM({ support: { ok: false, f16: false, reason: 'no-webgpu' } });
-    await assert.rejects(ai.load(LLAMA));
+    await assert.rejects(ai.load(MODEL));
     assert.equal(ai.status().status, 'error');
     assert.match(ai.status().error, /WebGPU/);
-    assert.equal(await ai.isDownloaded(LLAMA), false);
+    assert.equal(await ai.isDownloaded(MODEL), false);
   });
 
   it('explains download problems in plain words', async () => {
     global.ALLINONE_TEST_WEBLLM = fakeWebLLM({ failLoad: true });
-    await assert.rejects(ai.load(LLAMA));
+    await assert.rejects(ai.load(MODEL));
     assert.match(ai.status().error, /couldn't download/i);
   });
 
   it('removes a downloaded model', async () => {
-    const fake = fakeWebLLM({ cached: [LLAMA] });
+    const fake = fakeWebLLM({ cached: [MODEL] });
     global.ALLINONE_TEST_WEBLLM = fake;
-    await ai.remove(LLAMA);
-    assert.ok(fake.calls.deleted.includes(LLAMA));
-    assert.equal(await ai.isDownloaded(LLAMA), false);
+    await ai.remove(MODEL);
+    assert.ok(fake.calls.deleted.includes(MODEL));
+    assert.equal(await ai.isDownloaded(MODEL), false);
   });
 
   it('hides "thinking" tags some models write', () => {
@@ -143,11 +144,11 @@ describe('on-device AI engine', () => {
 
 describe('what the AI is told', () => {
   it('sets up who it is and how to behave', () => {
-    const msgs = ai.buildMessages({ assistantName: 'Bob', modelName: 'Llama 3.2 1B', userName: 'Camden', safeMode: true, userText: 'hi' });
+    const msgs = ai.buildMessages({ assistantName: 'Bob', modelName: 'ONE-1', userName: 'Camden', safeMode: true, userText: 'hi' });
     const system = msgs[0].content;
     assert.equal(msgs[0].role, 'system');
     assert.match(system, /You are Bob/);
-    assert.match(system, /Llama 3.2 1B/);
+    assert.match(system, /ONE-1/);
     assert.match(system, /no internet/i);
     assert.match(system, /Camden/);
     assert.match(system, /ages 13/);
@@ -180,9 +181,9 @@ describe('AI safety and saving', () => {
     assert.equal(safety.checkOutput('this is some shit').ok, false);
   });
 
-  it('remembers which models are downloaded, and only real ones', () => {
-    const st = storage.migrateState({ engine: { mode: 'webgpu', modelId: LLAMA, downloaded: [LLAMA, 'one-1', 42] } });
-    assert.deepEqual(st.engine.downloaded, [LLAMA]);
-    assert.equal(st.engine.modelId, LLAMA);
+  it('only remembers downloads of models ALLINONE offers', () => {
+    const st = storage.migrateState({ engine: { mode: 'webgpu', modelId: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC', downloaded: ['Qwen2.5-0.5B-Instruct-q4f16_1-MLC', 'one-1', 42] } });
+    assert.deepEqual(st.engine.downloaded, []);
+    assert.equal(st.engine.modelId, null);
   });
 });
