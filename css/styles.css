@@ -315,9 +315,25 @@ button { -webkit-tap-highlight-color: transparent; }
 .live-dot {
   width: 6px;
   height: 6px;
+  flex: 0 0 auto;
   border-radius: 50%;
   background: #3ddc84;
   box-shadow: 0 0 0 3px rgba(61, 220, 132, 0.15);
+}
+.live-dot.busy {
+  background: #ffb547;
+  box-shadow: 0 0 0 3px rgba(255, 181, 71, 0.18);
+  animation: cursor-pulse 1s ease-in-out infinite;
+}
+.live-dot.error {
+  background: #ff5a65;
+  box-shadow: 0 0 0 3px rgba(255, 90, 101, 0.18);
+}
+
+.brand-sub span:last-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ---------- chat ---------- */
@@ -745,6 +761,11 @@ button { -webkit-tap-highlight-color: transparent; }
   font-weight: 600;
   white-space: nowrap;
 }
+.mi-badge.mi-size { background: var(--surface-3); color: #c4c6cc; }
+.mi-badge.mi-ok { background: rgba(61, 220, 132, 0.12); color: #6fe3a3; }
+.mi-badge.mi-warn { background: rgba(255, 181, 71, 0.12); color: #ffc46b; }
+.mi-label + .model-item { margin-top: 0; }
+.mi-group .mi-label { padding-top: 10px; }
 
 .mi-sep {
   height: 1px;
@@ -792,6 +813,48 @@ button { -webkit-tap-highlight-color: transparent; }
   color: var(--faint);
   font-size: 12px;
   text-align: center;
+}
+
+/* ---------- AI download progress ---------- */
+
+.ai-progress {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  background: var(--surface);
+  animation: msg-in 0.25s var(--ease-out);
+}
+.ai-progress[hidden] { display: none; }
+
+.aip-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.aip-pct { color: #ff8d96; font-variant-numeric: tabular-nums; }
+
+.aip-bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-3);
+}
+.aip-fill {
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--red), #ff7a84);
+  transition: width 0.3s ease;
+}
+
+.aip-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
 }
 
 /* ---------- dialogs ---------- */
@@ -1021,6 +1084,56 @@ button { -webkit-tap-highlight-color: transparent; }
   width: 100%;
   min-height: 48px;
   margin-top: 4px;
+}
+
+/* Download prompt */
+.modal.download { max-width: 420px; }
+
+.dl-icon {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 16px;
+  border-radius: 16px;
+  background: var(--red-soft);
+  color: #ff7f89;
+}
+
+.dl-facts {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.dl-facts li {
+  position: relative;
+  margin: 0 0 10px;
+  padding-left: 22px;
+  color: var(--muted);
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+.dl-facts li::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 0.62em;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--red-2);
+}
+.dl-facts strong { color: var(--text); font-weight: 600; }
+.modal.download .fineprint { margin: 6px 0 18px; }
+
+.ai-settings[hidden] { display: none; }
+.ai-settings .row { align-items: center; }
+.ai-settings-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
 }
 
 .toast {

@@ -33,8 +33,9 @@
 
     var setupOverlay = document.getElementById('setupOverlay');
     var settingsOverlay = document.getElementById('settingsOverlay');
+    var downloadOverlay = document.getElementById('downloadOverlay');
 
-    var overlays = [setupOverlay, settingsOverlay].filter(function (element) {
+    var overlays = [setupOverlay, settingsOverlay, downloadOverlay].filter(function (element) {
       return Boolean(element);
     });
 
@@ -105,7 +106,9 @@
 
       var preferred = overlay === setupOverlay
         ? document.getElementById('setupNameInput')
-        : document.getElementById('settingsClose');
+        : overlay === downloadOverlay
+          ? document.getElementById('downloadConfirm')
+          : document.getElementById('settingsClose');
 
       if (
         preferred &&
@@ -146,7 +149,7 @@
          * Restore only Settings' previous focus target.
          */
         if (
-          closedOverlay === settingsOverlay &&
+          (closedOverlay === settingsOverlay || closedOverlay === downloadOverlay) &&
           target &&
           !target.disabled &&
           isVisible(target)

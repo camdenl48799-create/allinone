@@ -148,6 +148,11 @@
       return !!findBlockedPhrase(text, config.CRISIS_PHRASES);
     },
 
+    /** Check what the AI model wrote (safe mode). Same word list as messages, no length limit. */
+    checkOutput: function (text) {
+      return findBlockedWord(text, config.MESSAGE_BLOCKLIST) ? { ok: false } : { ok: true };
+    },
+
     normalize: normalize,
     containsWord: containsWord
   };
