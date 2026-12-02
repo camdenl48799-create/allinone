@@ -6,79 +6,14 @@
   /**
    * Model catalog for ALLINONE.
    *
-   * - Real WebLLM models are marked available: true and can be downloaded by the user.
-   * - ALLINONE One-* / Titan series entries are roadmap only (available: false).
-   * - Never claim a third-party model is an original ONE model.
+   * ALLINONE only uses its own AI. No models from other companies are listed.
+   * - Offline Lite (js/brain.js) is the built-in brain that runs today.
+   * - ONE-* entries are ALLINONE's own planned models (available: false until released).
+   * - When a ONE model is ready, it can run on the person's device through the
+   *   on-device engine (js/ai-engine.js) with available: true and source 'WebLLM'.
    * - No model weights are shipped in this repository.
    */
   var CATALOG = [
-    // --- Selectable WebLLM models (user-initiated download) ---
-    {
-      id: 'Llama-3.2-1B-Instruct-q4f16_1-MLC',
-      displayName: 'Llama 3.2 1B',
-      short: 'Smarter. Good for most computers',
-      family: 'Llama',
-      source: 'WebLLM',
-      sizeLabel: '~712 MB',
-      vramHintMB: 900,
-      context: 4096,
-      available: true,
-      recommended: true,
-      description: 'Small, capable general model. Good starting point for most devices.'
-    },
-    {
-      id: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC',
-      displayName: 'Qwen2.5 0.5B',
-      short: 'Fastest. Best for phones',
-      phoneFriendly: true,
-      family: 'Qwen',
-      source: 'WebLLM',
-      sizeLabel: '~278 MB',
-      vramHintMB: 400,
-      context: 4096,
-      available: true,
-      recommended: true,
-      description: 'Tiny and fast. Best choice for low-memory devices.'
-    },
-    {
-      id: 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC',
-      displayName: 'Qwen2.5 1.5B',
-      short: 'Even smarter. Needs a good computer',
-      family: 'Qwen',
-      source: 'WebLLM',
-      sizeLabel: '~868 MB',
-      vramHintMB: 1100,
-      context: 4096,
-      available: true,
-      recommended: false,
-      description: 'Balanced quality and size. Strong multilingual support.'
-    },
-    {
-      id: 'Llama-3.2-3B-Instruct-q4f16_1-MLC',
-      displayName: 'Llama 3.2 3B',
-      short: 'Smartest here. Needs a strong computer',
-      family: 'Llama',
-      source: 'WebLLM',
-      sizeLabel: '~1.76 GB',
-      vramHintMB: 2200,
-      context: 4096,
-      available: true,
-      recommended: false,
-      description: 'Higher quality. Requires more GPU memory.'
-    },
-    {
-      id: 'Phi-3.5-mini-instruct-q4f16_1-MLC',
-      displayName: 'Phi-3.5 Mini',
-      short: 'Great at reasoning. Needs a strong GPU',
-      family: 'Phi',
-      source: 'WebLLM',
-      sizeLabel: '~2.1 GB',
-      vramHintMB: 2500,
-      context: 4096,
-      available: true,
-      recommended: false,
-      description: 'Strong reasoning for its size. Needs a capable GPU.'
-    },
 
     // --- ALLINONE roadmap models (not available yet) ---
     {

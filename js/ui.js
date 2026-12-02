@@ -630,10 +630,12 @@
     menu.innerHTML = '';
 
     // Each model can have a group heading ("Built in", "AI models"…).
+    var lastHeading = null;
     function addItems(parent, list) {
-      var lastGroup = null;
+      var lastGroup = lastHeading;
       list.forEach(function (m) {
         var g = m.group || (parent === menu && lastGroup === null ? 'Model' : null);
+        if (g && g === lastHeading && parent !== menu) g = null;
         if (g && g !== lastGroup) {
           var label = document.createElement('div');
           label.className = 'mi-label';
@@ -644,6 +646,7 @@
         }
         parent.appendChild(modelItem(m));
       });
+      lastHeading = lastGroup;
     }
 
     addItems(menu, models.main);

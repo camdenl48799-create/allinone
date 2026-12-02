@@ -24,6 +24,7 @@
     }
   };
 
+  var leftoverDownloads = [];  // AI models saved by an older version that ALLINONE no longer uses
   var busy = false;
   var pendingReply = null;  // timer while Bob is "thinking"
   var streaming = null;     // controller while the reply is being written out
@@ -139,6 +140,13 @@
     }
 
     var migrated = storage.migrateState(saved);
+
+    // Downloads of AI models that are no longer offered get deleted later to free up space.
+    var rawDownloads = saved && saved.engine && Array.isArray(saved.engine.downloaded) ? saved.engine.downloaded : [];
+    var kept = (migrated.engine && migrated.engine.downloaded) || [];
+    leftoverDownloads = rawDownloads.filter(function (id) {
+      return typeof id === 'string' && /-MLC$/.test(id) && kept.indexOf(id) === -1;
+    });
 
     if (typeof migrated.assistantName === 'string') {
       var nameCheck = safety.checkName(migrated.assistantName);
@@ -625,11 +633,22 @@
     ui.confirmDownload(model, function () { startModel(id, true); });
   }
 
+  function cleanUpOldDownloads() {
+    if (!leftoverDownloads.length || !ALLINONE.ai) return;
+    var ids = leftoverDownloads.slice();
+    leftoverDownloads = [];
+    saveState();
+    Promise.all(ids.map(function (id) { return ALLINONE.ai.remove(id).catch(function () {}); })).then(function () {
+      ui.toast('Removed an old AI model download to free up space.', 3500);
+    });
+  }
+
   // On startup: check if this device can run AI, and restart a model that's already saved.
   function setupModelPicker() {
     refreshPicker();
     updateStatus();
     if (!ALLINONE.ai) return;
+    cleanUpOldDownloads();
 
     ALLINONE.ai.onChange(updateStatus);
 
