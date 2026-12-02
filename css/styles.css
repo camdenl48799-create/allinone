@@ -947,3 +947,20 @@ textarea::placeholder {
     border: 2px solid Highlight;
   }
 }
+
+/* Stop button: replaces the send button while a reply is being made. */
+
+.composer [hidden] {
+  display: none !important;
+}
+
+.stop-btn {
+  background: #24272c;
+  color: #ff8d96;
+  border: 1px solid #ff7882;
+}
+
+.stop-btn:hover {
+  background: #2e3238;
+  color: #ffabb1;
+}

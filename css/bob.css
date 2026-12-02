@@ -1,0 +1,323 @@
+/* ============================================================
+   Bob the Ball — ALLINONE mascot
+   Squishy, bouncy, matte red clay. Drawn by js/bob.js.
+   ============================================================ */
+
+.bob {
+  display: block;
+  overflow: visible;
+}
+
+/* Pivot points, in Bob's own 100x100 drawing space. */
+.bob .bob-hop,
+.bob .bob-squish,
+.bob .bob-lean,
+.bob .bob-ball,
+.bob .bob-paper {
+  transform-origin: 50px 93px;
+}
+
+.bob .bob-shadow {
+  transform-origin: 50px 95.5px;
+}
+
+.bob .bob-sign {
+  transform-origin: 84px 58px;
+}
+
+.bob .bob-lid {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  transform: scaleY(0);
+}
+
+.bob .bob-thought circle,
+.bob .bob-sym {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* ---------- smooth changes between moods ---------- */
+
+.bob .bob-ball {
+  transition:
+    transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1),
+    opacity 0.25s ease;
+}
+
+.bob .bob-paper {
+  opacity: 0;
+  transform: scale(0.55, 0.12);
+  transition:
+    transform 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) 0.08s,
+    opacity 0.2s ease 0.08s;
+}
+
+.bob .bob-face,
+.bob .bob-lean,
+.bob .bob-pose {
+  transition: transform 0.4s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+.bob .bob-sign {
+  opacity: 0;
+  transform: translate(8px, 22px) scale(0.3) rotate(25deg);
+  transition:
+    transform 0.45s cubic-bezier(0.3, 1.6, 0.5, 1),
+    opacity 0.2s ease;
+}
+
+.bob .bob-mouth,
+.bob .bob-brows,
+.bob .bob-thought,
+.bob .bob-fx,
+.bob .bob-stopsign,
+.bob .bob-pausesign {
+  transition: opacity 0.2s ease;
+}
+
+.bob .bob-m-o,
+.bob .bob-m-flat,
+.bob .bob-m-calm,
+.bob .bob-brows,
+.bob .bob-thought,
+.bob .bob-fx,
+.bob .bob-stopsign,
+.bob .bob-pausesign {
+  opacity: 0;
+}
+
+/* Googly pupils: they overshoot and wobble as they chase the pointer. */
+.bob .bob-look {
+  transform: translate(calc(var(--lx, 0) * 4px), calc(var(--ly, 0) * 3.5px));
+  transition: transform 0.38s cubic-bezier(0.25, 1.9, 0.45, 1);
+}
+
+/* ---------- idle: breathing, blinking ---------- */
+
+.bob[data-detail="full"] .bob-squish {
+  animation: bob-breathe 2.8s ease-in-out infinite;
+}
+
+.bob[data-detail="full"] .bob-lid {
+  animation: bob-blink 5.2s linear infinite;
+}
+
+.bob[data-detail="full"] .bob-jiggle {
+  animation: bob-jiggle 2.8s ease-in-out infinite;
+}
+
+/* The pointer only steers his eyes when he isn't busy. */
+.bob:not([data-mood="idle"]):not([data-mood="happy"]) .bob-look {
+  transform: none;
+}
+
+/* ---------- thinking ---------- */
+
+.bob[data-mood="thinking"] .bob-lean {
+  animation: bob-rock 1.9s ease-in-out infinite;
+}
+
+.bob[data-mood="thinking"] .bob-pose {
+  transform: translate(2.6px, -3.6px);
+}
+
+.bob[data-mood="thinking"] .bob-m-grin { opacity: 0; }
+.bob[data-mood="thinking"] .bob-m-o,
+.bob[data-mood="thinking"] .bob-thought { opacity: 1; }
+
+.bob[data-mood="thinking"] .bob-thought circle {
+  animation: bob-bubble 1.8s ease-in-out infinite;
+}
+.bob[data-mood="thinking"] .bob-thought circle:nth-child(2) { animation-delay: 0.25s; }
+.bob[data-mood="thinking"] .bob-thought circle:nth-child(3) { animation-delay: 0.5s; }
+
+/* ---------- writing: squish into a sheet of paper ---------- */
+
+.bob[data-mood="writing"] .bob-ball {
+  opacity: 0;
+  transform: scale(0.55, 0.12);
+}
+
+.bob[data-mood="writing"] .bob-paper {
+  opacity: 1;
+  transform: none;
+}
+
+.bob[data-mood="writing"] .bob-face {
+  transform: translateY(-12px);
+}
+
+.bob[data-mood="writing"] .bob-pose {
+  transform: translate(0.5px, 3.4px);
+}
+
+.bob[data-mood="writing"] .bob-squish {
+  animation-duration: 1.4s;
+}
+
+.bob .bob-lines path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+
+.bob[data-mood="writing"] .bob-lines path {
+  animation: bob-write 2.6s ease-in-out infinite;
+}
+.bob[data-mood="writing"] .bob-lines path:nth-child(2) { animation-delay: 0.45s; }
+.bob[data-mood="writing"] .bob-lines path:nth-child(3) { animation-delay: 0.9s; }
+.bob[data-mood="writing"] .bob-lines path:nth-child(4) { animation-delay: 1.35s; }
+
+/* ---------- math ---------- */
+
+.bob[data-mood="math"] .bob-fx { opacity: 1; }
+
+.bob[data-mood="math"] .bob-pose {
+  animation: bob-dart 1.6s ease-in-out infinite;
+}
+
+.bob[data-mood="math"] .bob-sym {
+  animation: bob-float 2.2s ease-in-out infinite;
+}
+
+/* ---------- happy: two squishy hops ---------- */
+
+.bob[data-mood="happy"] .bob-hop {
+  animation: bob-hop 0.72s cubic-bezier(0.3, 0.7, 0.4, 1) 2;
+}
+
+.bob[data-mood="happy"] .bob-squish {
+  animation: bob-hop-squish 0.72s ease-in-out 2;
+}
+
+.bob[data-mood="happy"] .bob-shadow {
+  animation: bob-hop-shadow 0.72s cubic-bezier(0.3, 0.7, 0.4, 1) 2;
+}
+
+.bob[data-mood="happy"] .bob-jiggle {
+  animation: bob-googly 0.36s ease-in-out 4;
+}
+
+/* ---------- stop: stern face, stop sign ---------- */
+
+.bob[data-mood="stop"] .bob-lean,
+.bob[data-mood="pause"] .bob-lean {
+  transform: translateX(-6px) rotate(-4deg);
+}
+
+.bob[data-mood="stop"] .bob-sign,
+.bob[data-mood="pause"] .bob-sign {
+  opacity: 1;
+  transform: none;
+}
+
+.bob[data-mood="stop"] .bob-stopsign,
+.bob[data-mood="stop"] .bob-brows,
+.bob[data-mood="stop"] .bob-m-flat { opacity: 1; }
+.bob[data-mood="stop"] .bob-m-grin { opacity: 0; }
+
+.bob[data-mood="stop"] .bob-lid {
+  animation: none;
+  transform: scaleY(0.3);
+  transition: transform 0.25s ease;
+}
+
+/* ---------- pause: sleepy eyes, pause sign ---------- */
+
+.bob[data-mood="pause"] .bob-pausesign,
+.bob[data-mood="pause"] .bob-m-calm { opacity: 1; }
+.bob[data-mood="pause"] .bob-m-grin { opacity: 0; }
+
+.bob[data-mood="pause"] .bob-lid {
+  animation: none;
+  transform: scaleY(0.55);
+  transition: transform 0.3s ease;
+}
+
+.bob[data-mood="pause"] .bob-squish {
+  animation-duration: 4.2s;
+}
+
+.bob[data-mood="pause"] .bob-pose {
+  transform: translateY(1.6px);
+}
+
+/* ---------- keyframes ---------- */
+
+@keyframes bob-breathe {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(1.035, 0.965); }
+}
+
+@keyframes bob-blink {
+  0%, 91%, 100% { transform: scaleY(0); }
+  93.5%, 95% { transform: scaleY(1); }
+}
+
+@keyframes bob-jiggle {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(0.4px, 0.7px); }
+}
+
+@keyframes bob-googly {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(-1.6px, 1.4px); }
+  75% { transform: translate(1.6px, -1px); }
+}
+
+@keyframes bob-rock {
+  0%, 100% { transform: rotate(-5deg); }
+  50% { transform: rotate(5deg); }
+}
+
+@keyframes bob-bubble {
+  0% { opacity: 0; transform: scale(0.4); }
+  30%, 75% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.1); }
+}
+
+@keyframes bob-write {
+  0% { stroke-dashoffset: 1; opacity: 1; }
+  35%, 86% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+@keyframes bob-dart {
+  0%, 100% { transform: translate(-3px, -1px); }
+  25% { transform: translate(3px, -2px); }
+  50% { transform: translate(2px, 2px); }
+  75% { transform: translate(-2.5px, 1.5px); }
+}
+
+@keyframes bob-float {
+  0%, 100% { transform: translateY(0) rotate(0deg); opacity: 0.55; }
+  50% { transform: translateY(-6px) rotate(8deg); opacity: 1; }
+}
+
+@keyframes bob-hop {
+  0%, 15%, 78%, 100% { transform: translateY(0); }
+  46% { transform: translateY(-15px); }
+}
+
+@keyframes bob-hop-squish {
+  0% { transform: scale(1, 1); }
+  14% { transform: scale(1.14, 0.86); }
+  30% { transform: scale(0.92, 1.1); }
+  60% { transform: scale(1, 1); }
+  80% { transform: scale(1.16, 0.84); }
+  90% { transform: scale(0.96, 1.04); }
+  100% { transform: scale(1, 1); }
+}
+
+@keyframes bob-hop-shadow {
+  0%, 15%, 78%, 100% { transform: scale(1); opacity: 1; }
+  46% { transform: scale(0.68); opacity: 0.55; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bob,
+  .bob * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

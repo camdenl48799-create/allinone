@@ -4,7 +4,7 @@
   "private": true,
   "description": "ALLINONE — One AI. Every project. Local-first AI assistant.",
   "scripts": {
-    "test": "node --test tests/",
+    "test": "node --test tests/*.test.js",
     "note": "The native Windows app is built from src/ALLINONE/ALLINONE.csproj with GitHub Actions."
   },
   "dependencies": {

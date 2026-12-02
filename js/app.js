@@ -7,6 +7,7 @@
   var safety = ALLINONE.safety;
   var brain = ALLINONE.brain;
   var ui = ALLINONE.ui;
+  var bob = ALLINONE.bob;
 
   var state = {
     assistantName: config.DEFAULT_ASSISTANT_NAME,
@@ -22,6 +23,7 @@
   };
 
   var busy = false;
+  var pendingReply = null;
 
   function validPersonality(id) {
     for (var i = 0; i < config.PERSONALITIES.length; i++) {
@@ -133,6 +135,7 @@
         ui.addMessage('user', text, { ts: Date.now() });
         ui.addMessage('system', '\u26A0\uFE0F ' + check.reason);
         ui.clearMessageInput();
+        ui.bobReact('stop', 2200);
         return;
       }
     }
@@ -141,12 +144,15 @@
     pushHistory('user', text);
     ui.clearMessageInput();
     busy = true;
+    ui.setBusy(true);
 
-    ui.showTyping();
+    // Bob shows what he's doing: paper for code/writing, symbols for math, else thinking.
+    ui.showTyping(bob.moodFor(text));
 
     var delay = 320 + Math.min(900, text.length * 14);
 
-    setTimeout(function () {
+    pendingReply = setTimeout(function () {
+      pendingReply = null;
       ui.hideTyping();
 
       var result;
@@ -166,7 +172,21 @@
       ui.addMessage('ai', result.text, { ts: Date.now() });
       pushHistory('ai', result.text);
       busy = false;
+      ui.setBusy(false);
+      ui.bobReact('happy', 1500);
     }, delay);
+  }
+
+  // Stop button: cancel the reply that's being made. Bob holds up his stop sign.
+  function stopReply() {
+    if (!busy) return;
+    if (pendingReply) clearTimeout(pendingReply);
+    pendingReply = null;
+    busy = false;
+    ui.hideTyping();
+    ui.setBusy(false);
+    ui.addMessage('system', 'Stopped. Send another message whenever you\'re ready.');
+    ui.bobReact('stop', 2200);
   }
 
   function openSetup() {
@@ -174,6 +194,8 @@
     ui.renderNameSuggestions(config.SUGGESTED_NAMES, function (name) {
       var input = ui.els.setupNameInput;
       if (input) input.value = name;
+      ui.hideSetupError();
+      ui.bobReact('happy', 1500, 'setup');
     });
     ui.highlightSuggestion(state.assistantName);
   }
@@ -182,6 +204,7 @@
     var check = safety.checkName(ui.getSetupName());
     if (!check.ok) {
       ui.showSetupError(check.reason);
+      ui.bobReact('stop', 1800, 'setup');
       return;
     }
 
@@ -196,6 +219,7 @@
     state.history = [];
     saveState();
     greet();
+    ui.bobReact('happy', 1500);
     ui.focusMessageInput();
   }
 
@@ -276,6 +300,10 @@
       e.preventDefault();
       sendMessage(ui.getMessageInput());
     });
+
+    if (ui.els.stopBtn) {
+      ui.els.stopBtn.addEventListener('click', stopReply);
+    }
 
     if (ui.els.settingsBtn) {
       ui.els.settingsBtn.addEventListener('click', function () {
@@ -378,6 +406,7 @@
     ALLINONE.app = {
       state: state,
       send: sendMessage,
+      stop: stopReply,
       setAssistantName: function (name) {
         var check = safety.checkName(name);
         if (!check.ok) return false;

@@ -21,3 +21,8 @@ npm run dist
 Output: release/ALLINONE-Setup-0.1.0.exe
 
 Never commit API keys or model weights.
+## Bob the Ball (mascot)
+Bob is ALLINONE's squishy red clay mascot. He lives in the header, the setup screen, chat avatars, and the browser tab icon.
+- Moods: idle, thinking, writing (turns into paper), math, happy, stop (stop sign), pause (pause sign)
+- See every mood at `/bob.html`
+- Code: `js/bob.js` (drawing + moods) and `css/bob.css` (animations)

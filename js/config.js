@@ -25,7 +25,7 @@
     },
 
     SUGGESTED_NAMES: [
-      'Nova', 'Ace', 'Pixel', 'Orion', 'Luna', 'Byte',
+      'Bob', 'Nova', 'Ace', 'Pixel', 'Orion', 'Luna', 'Byte',
       'Ember', 'Sage', 'Zephyr', 'Comet', 'Rune', 'Echo'
     ],
 

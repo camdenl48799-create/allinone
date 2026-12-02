@@ -17,6 +17,7 @@
     els.composer = $('composer');
     els.input = $('input');
     els.sendBtn = $('sendBtn');
+    els.stopBtn = $('stopBtn');
     els.settingsBtn = $('settingsBtn');
 
     els.setupOverlay = $('setupOverlay');
@@ -40,33 +41,30 @@
     els.toast = $('toast');
   }
 
-  function logoSVG(size) {
-    var s = size || 40;
-    var uid = 'lg' + Math.random().toString(36).slice(2, 9);
+  var bob = ALLINONE.bob;
 
-    return '' +
-      '<svg width="' + s + '" height="' + s + '" viewBox="0 0 64 64" ' +
-      'xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ALLINONE logo">' +
-        '<defs>' +
-          '<radialGradient id="' + uid + '" cx="35%" cy="27%" r="82%">' +
-            '<stop offset="0%" stop-color="#ff5b66"/>' +
-            '<stop offset="55%" stop-color="#e01e2b"/>' +
-            '<stop offset="100%" stop-color="#96060f"/>' +
-          '</radialGradient>' +
-        '</defs>' +
-        '<circle cx="32" cy="32" r="30" fill="url(#' + uid + ')"/>' +
-        '<circle cx="32" cy="32" r="30" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.5"/>' +
-        '<circle cx="32" cy="32" r="16" fill="#ffffff"/>' +
-        '<circle cx="26.5" cy="26" r="4.5" fill="#ffe6e8" opacity="0.95"/>' +
-      '</svg>';
+  // Small, still Bob for chat avatars (cheap enough for long chats).
+  function logoSVG(size) {
+    return bob.svg({ size: size || 40, detail: 'mini' });
   }
 
+  // Bob in the header: full detail, eyes follow the pointer.
   function renderBrandLogo() {
-    if (els.brandLogo) els.brandLogo.innerHTML = logoSVG(42);
+    if (els.brandLogo) els.brandLogo.innerHTML = bob.svg({ size: 42, look: true });
   }
 
   function renderSetupLogo() {
-    if (els.setupLogo) els.setupLogo.innerHTML = logoSVG(72);
+    if (els.setupLogo) els.setupLogo.innerHTML = bob.svg({ size: 80, look: true });
+  }
+
+  /** Bob's ongoing mood in the header (e.g. while a reply is being made). */
+  function setBobMood(mood) {
+    bob.setMood(els.brandLogo, mood);
+  }
+
+  /** Bob reacts for a moment, then goes back to what he was doing. */
+  function bobReact(mood, ms, where) {
+    bob.react(where === 'setup' ? els.setupLogo : els.brandLogo, mood, ms);
   }
 
   function escapeHtml(str) {
@@ -176,22 +174,38 @@
     hideTyping();
   }
 
-  function showTyping() {
+  function showTyping(mood) {
     if (!els.chat) return;
     hideTyping();
+    mood = mood || 'thinking';
     var wrap = document.createElement('div');
     wrap.className = 'msg ai typing';
     wrap.id = 'typingIndicator';
     wrap.innerHTML =
-      '<div class="avatar">' + logoSVG(30) + '</div>' +
+      '<div class="avatar">' + bob.svg({ size: 30, mood: mood }) + '</div>' +
       '<div class="bubble"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>';
     els.chat.appendChild(wrap);
+    setBobMood(mood);
     scrollToBottom();
   }
 
   function hideTyping() {
     var el = $('typingIndicator');
     if (el && el.parentNode) el.parentNode.removeChild(el);
+    setBobMood('idle');
+  }
+
+  /** While a reply is being made, the send button turns into a stop button. */
+  function setBusy(isBusy) {
+    if (!els.sendBtn || !els.stopBtn) return;
+    var active = document.activeElement;
+    els.sendBtn.hidden = !!isBusy;
+    els.stopBtn.hidden = !isBusy;
+    if (isBusy && active === els.sendBtn) {
+      try { els.stopBtn.focus(); } catch (e) {}
+    } else if (!isBusy && active === els.stopBtn) {
+      focusMessageInput();
+    }
   }
 
   function setAssistantName(name) {
@@ -320,10 +334,14 @@
       cacheDom();
       renderBrandLogo();
       renderSetupLogo();
+      bob.startLooking();
     },
 
     els: els,
     logoSVG: logoSVG,
+    setBobMood: setBobMood,
+    bobReact: bobReact,
+    setBusy: setBusy,
     formatText: formatText,
     escapeHtml: escapeHtml,
 
