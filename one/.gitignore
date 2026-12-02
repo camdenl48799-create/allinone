@@ -1,0 +1,6 @@
+# Made by one/data.py and one/train.py (big, rebuilt when you train)
+data/*.bin
+data/tokenizer.json
+data/info.json
+checkpoints/
+__pycache__/

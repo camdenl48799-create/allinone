@@ -272,6 +272,9 @@
     'smalltalk.myname': 1, 'smalltalk.whoami': 1, 'smalltalk.rename': 1
   };
 
+  // What a ONE model answers: questions the built-in brain can't (and open-ended topics).
+  var ONE_HANDLES = { 'fallback': 1, 'topics': 1, 'more': 1, 'smalltalk.reflect': 1, 'smalltalk.reflect-me': 1 };
+
   function aiActive() {
     return state.engine.mode === 'webgpu' && ALLINONE.ai && ALLINONE.ai.isReady();
   }
@@ -283,7 +286,13 @@
 
     if (aiActive()) {
       var tool = brainReply(userText, history);
-      if (tool && TOOL_INTENTS[tool.intent]) {
+      var active = catalogModel(state.engine.modelId);
+      // A small ONE model only answers what the built-in brain doesn't know;
+      // the built-in brain keeps its jokes, games, math and everyday chat.
+      var builtInAnswers = active && active.source === 'ONE'
+        ? !(tool && ONE_HANDLES[tool.intent])
+        : !!(tool && TOOL_INTENTS[tool.intent]);
+      if (tool && builtInAnswers) {
         pendingReply = setTimeout(function () {
           pendingReply = null;
           ui.hideTyping();
@@ -356,7 +365,7 @@
       run.text = text;
       ensureLive();
       run.live.update(text);
-    }).then(function (res) {
+    }, { assistantName: state.assistantName }).then(function (res) {
       if (run.abandoned) return;
       aiRun = null;
       if (run.stopped && !run.live) {
@@ -524,6 +533,13 @@
     });
 
     var ours = catalog.filter(function (m) { return m.family === 'ALLINONE'; }).map(function (m) {
+      if (m.available && m.source === 'ONE') {
+        return {
+          id: m.id, name: m.displayName, detail: m.short || m.description, available: true,
+          badge: isDownloadedId(m.id) ? 'Downloaded' : String(m.sizeLabel || '').replace('~', ''),
+          badgeKind: isDownloadedId(m.id) ? 'ok' : 'size'
+        };
+      }
       return {
         id: m.id, name: m.displayName, detail: m.short || m.description,
         available: false, badge: 'Coming soon', badgeKind: 'soon', note: m.displayName + ' is coming soon'
@@ -644,6 +660,44 @@
   }
 
   // On startup: check if this device can run AI, and restart a model that's already saved.
+  // ALLINONE's own models turn on by themselves once their files are on the site
+  // (for ONE-1: models/one-1/manifest.json, tokenizer.json, weights.bin).
+  function detectOwnModels() {
+    var catalog = ALLINONE.engineCatalog ? ALLINONE.engineCatalog.list() : [];
+    var own = catalog.filter(function (m) { return m.family === 'ALLINONE' && m.manifestUrl; });
+    return Promise.all(own.map(function (m) {
+      return fetch(m.manifestUrl, { cache: 'no-cache' }).then(function (res) {
+        return res.ok ? res.json() : null;
+      }).then(function (man) {
+        if (!man || man.format !== 'ONE-weights-v1') return;
+        ALLINONE.engineCatalog.markAvailable(m.id, {
+          source: 'ONE',
+          sizeLabel: '~' + Math.max(1, Math.round(man.bytes / 1e6)) + ' MB',
+          version: man.version || (man.created + '-' + man.bytes),
+          parts: man.parts || [{ file: 'weights.bin', bytes: man.bytes }],
+          params: man.params,
+          short: 'ALLINONE\'s own AI · runs on your device'
+        });
+      }).catch(function () { /* not released yet */ });
+    }));
+  }
+
+  // Start the saved model again (if its download is still on this device).
+  function restartSavedModel(id) {
+    ALLINONE.ai.isDownloaded(id).then(function (saved) {
+      if (state.engine.modelId !== id) return;
+      if (saved) {
+        startModel(id, false);
+      } else {
+        state.engine.downloaded = state.engine.downloaded.filter(function (d) { return d !== id; });
+        useOfflineLite(true);
+        refreshPicker();
+        var model = catalogModel(id);
+        ui.toast((model ? model.displayName : 'Your AI model') + ' isn\'t saved on this device anymore. Pick it again to download it.', 4500);
+      }
+    });
+  }
+
   function setupModelPicker() {
     refreshPicker();
     updateStatus();
@@ -652,12 +706,23 @@
 
     ALLINONE.ai.onChange(updateStatus);
 
+    detectOwnModels().then(function () {
+      refreshPicker();
+      var id = state.engine.modelId;
+      if (state.engine.mode !== 'webgpu' || !id) return;
+      var m = catalogModel(id);
+      if (m && m.available && m.source === 'ONE') restartSavedModel(id);
+      else if (!m || !m.available) useOfflineLite(true);
+    });
+
     ALLINONE.ai.checkSupport().then(function (support) {
       aiSupport = support;
       refreshPicker();
 
       if (state.engine.mode !== 'webgpu' || !state.engine.modelId) return;
       var id = state.engine.modelId;
+      var m = catalogModel(id);
+      if (!m || m.source !== 'WebLLM') return;  // ONE models don't need WebGPU
 
       if (!support.ok) {
         useOfflineLite(true);

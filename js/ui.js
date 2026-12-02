@@ -818,7 +818,9 @@
     var phone = global.matchMedia && global.matchMedia('(pointer: coarse)').matches;
     els.downloadTitle.textContent = 'Download ' + model.displayName + '?';
     els.downloadSize.textContent = String(model.sizeLabel || '').replace('~', '');
-    els.downloadTip.textContent = phone && !model.phoneFriendly
+    els.downloadTip.textContent = model.source === 'ONE'
+      ? 'Works on most phones and computers. Use Wi-Fi if you can.'
+      : phone && !model.phoneFriendly
       ? 'Heads up: this one is big for a phone. Qwen2.5 0.5B is the best pick for phones. Use Wi-Fi if you can.'
       : 'Use Wi-Fi if you can. Works best in Chrome or Edge on a computer, or on a newer iPhone or iPad.';
     els.downloadOverlay.hidden = false;

@@ -28,7 +28,8 @@ Never commit API keys or model weights.
 ALLINONE only uses its own AI. No AI models or services from other companies (no Llama, Qwen, Phi, ChatGPT, and so on).
 
 - **Offline Lite** (`js/brain.js` + `js/smalltalk.js`) is the brain that runs today. It's built in, instant, and works with no internet.
-- **ONE-1, ONE-2, ONE-3.x and ONE-4** are ALLINONE's own planned models, shown as "Coming soon" in the model picker.
+- **ONE-1** is ALLINONE's own AI, made from scratch. Train it for free with the Colab notebook in [`one/`](one/README.md) (about an hour), then upload the `models` folder. It turns on in the model picker by itself and runs on people's devices with our own code (`js/one-runtime.js`).
+- **ONE-2, ONE-3.x and ONE-4** are planned bigger versions, shown as "Coming soon".
 - **The on-device engine is ready for ONE models.** When a ONE model exists, it can run on each person's phone or computer (WebGPU, `js/ai-engine.js` + `js/llm-worker.js`), only while ALLINONE is open, with no servers and no API keys. Set the model to `available: true` and `source: 'WebLLM'` in `js/engine-catalog.js`. Until then the engine stays off and downloads nothing.
 - Older versions briefly offered outside models. If one was downloaded, ALLINONE deletes it automatically to free up space.
 

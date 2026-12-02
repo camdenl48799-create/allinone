@@ -104,6 +104,21 @@
   }
 
   async function isDownloaded(catalogId) {
+    var own = oneEntry(catalogId);
+    if (own) {
+      var fake = testModule();
+      if (fake && fake.oneIsDownloaded) return fake.oneIsDownloaded(own);
+      try {
+        var cache = await caches.open('allinone-one-models');
+        var parts = own.parts || [{ file: 'weights.bin' }];
+        for (var i = 0; i < parts.length; i++) {
+          if (!(await cache.match(oneBase(own) + parts[i].file + '?v=' + own.version))) return false;
+        }
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
     try {
       var support = await checkSupport();
       if (!support.ok) return false;
@@ -119,6 +134,111 @@
     var url = 'js/llm-worker.js';
     if (global.ALLINONE_WEBLLM_URL) url += '?lib=' + encodeURIComponent(global.ALLINONE_WEBLLM_URL);
     return new Worker(url, { type: 'module' });
+  }
+
+  /* ---------- ALLINONE's own ONE models (js/one-worker.js) ---------- */
+
+  function absolute(url) {
+    try { return new URL(url, global.location.href).href; } catch (e) { return url; }
+  }
+
+  function oneEntry(catalogId) {
+    var e = ALLINONE.engineCatalog ? ALLINONE.engineCatalog.get(catalogId) : null;
+    return e && e.source === 'ONE' ? e : null;
+  }
+
+  function oneBase(entry) {
+    var url = absolute(entry.manifestUrl);
+    return url.slice(0, url.lastIndexOf('/') + 1);
+  }
+
+  function chatPrompt(messages, name) {
+    var turns = messages.filter(function (m) { return m.role === 'user' || m.role === 'assistant'; }).slice(-6);
+    var s = '';
+    turns.forEach(function (m) {
+      var text = String(m.content || '');
+      if (m.role === 'assistant' && name) text = text.split(name).join('<|name|>');
+      s += (m.role === 'user' ? '<|user|>' : '<|bob|>') + text + '<|end|>';
+    });
+    return s + '<|bob|>';
+  }
+
+  // Wraps the worker so it looks like the other engine: chat.completions.create() streams chunks.
+  function createOneEngine(entry, progress) {
+    var fake = testModule();
+    if (fake && fake.createOneEngine) return fake.createOneEngine(entry, progress);
+
+    return new Promise(function (resolve, reject) {
+      var w = new Worker('js/one-worker.js');
+      var runs = {};
+      var nextId = 1;
+      var ready = false;
+
+      var oneEngine = {
+        kind: 'one',
+        interruptGenerate: function () { w.postMessage({ type: 'stop' }); },
+        unload: async function () { w.terminate(); },
+        chat: {
+          completions: {
+            create: async function (req) {
+              var id = nextId++;
+              var queue = [];
+              var finished = false;
+              var wake = null;
+              var sent = 0;
+              function push(chunk) { queue.push(chunk); if (wake) { wake(); wake = null; } }
+              runs[id] = {
+                text: function (t) {
+                  if (t.length > sent) { push({ choices: [{ delta: { content: t.slice(sent) } }] }); sent = t.length; }
+                },
+                done: function (t, stopped) {
+                  if (t.length > sent) push({ choices: [{ delta: { content: t.slice(sent) } }] });
+                  push({ choices: [{ delta: {}, finish_reason: stopped ? 'abort' : 'stop' }] });
+                  finished = true;
+                  if (wake) { wake(); wake = null; }
+                },
+                error: function (message) {
+                  push({ error: message });
+                  finished = true;
+                  if (wake) { wake(); wake = null; }
+                }
+              };
+              w.postMessage({ type: 'generate', id: id, prompt: chatPrompt(req.messages, req.assistantName), name: req.assistantName });
+              return (async function* () {
+                for (;;) {
+                  if (queue.length) {
+                    var c = queue.shift();
+                    if (c.error) throw new Error(c.error);
+                    yield c;
+                  } else if (finished) {
+                    delete runs[id];
+                    return;
+                  } else {
+                    await new Promise(function (r) { wake = r; });
+                  }
+                }
+              })();
+            }
+          }
+        }
+      };
+
+      w.onmessage = function (e) {
+        var m = e.data || {};
+        if (m.type === 'progress') progress({ progress: m.progress, text: 'Downloading' });
+        else if (m.type === 'ready') { ready = true; resolve(oneEngine); }
+        else if (m.type === 'text' && runs[m.id]) runs[m.id].text(m.text);
+        else if (m.type === 'done' && runs[m.id]) runs[m.id].done(m.text, m.stopped);
+        else if (m.type === 'error') {
+          if (m.id && runs[m.id]) runs[m.id].error(m.message);
+          else if (!ready) { w.terminate(); reject(new Error(m.message)); }
+        }
+      };
+      w.onerror = function (e) {
+        if (!ready) reject(new Error((e && e.message) || 'The ONE worker could not start.'));
+      };
+      w.postMessage({ type: 'load', manifestUrl: absolute(entry.manifestUrl) });
+    });
   }
 
   /**
@@ -137,6 +257,17 @@
     }
 
     try {
+      var own = oneEntry(catalogId);
+      if (own) {
+        if (engine) { try { await engine.unload(); } catch (e) { /* ignore */ } engine = null; }
+        var made = await createOneEngine(own, progress);
+        if (token !== loadToken) { try { await made.unload(); } catch (e) { /* ignore */ } return status(); }
+        engine = made;
+        setState({ status: 'ready', runId: catalogId, progress: 1, error: null });
+        return status();
+      }
+      if (engine && engine.kind === 'one') { try { await engine.unload(); } catch (e) { /* ignore */ } engine = null; }
+
       var support = await checkSupport();
       if (!support.ok) throw new Error('This device can\'t run on-device AI (WebGPU is not available).');
       var runId = resolveModelId(catalogId, support.f16);
@@ -192,19 +323,16 @@
    * Ask the model. onText(fullTextSoFar) is called as words arrive.
    * Resolves { text, stopped }.
    */
-  async function chat(messages, onText) {
+  async function chat(messages, onText, opts) {
     if (!engine || state.status !== 'ready') throw new Error('The AI model is not ready.');
     generating = true;
     var stopped = false;
     var text = '';
     try {
-      var stream = await engine.chat.completions.create({
-        messages: messages,
-        stream: true,
-        temperature: 0.7,
-        top_p: 0.9,
-        max_tokens: 600
-      });
+      var req = engine.kind === 'one'
+        ? { messages: messages, stream: true, assistantName: opts && opts.assistantName }
+        : { messages: messages, stream: true, temperature: 0.7, top_p: 0.9, max_tokens: 600 };
+      var stream = await engine.chat.completions.create(req);
       for await (var chunk of stream) {
         var choice = chunk && chunk.choices && chunk.choices[0];
         var delta = choice && choice.delta && choice.delta.content;
@@ -242,6 +370,21 @@
 
   /** Delete a downloaded model from this browser to free up space. */
   async function remove(catalogId) {
+    var own = oneEntry(catalogId);
+    if (own || /^one-/.test(String(catalogId))) {
+      if (state.modelId === catalogId) await unload();
+      var fake = testModule();
+      if (fake && fake.oneRemove) return fake.oneRemove(catalogId);
+      try {
+        var cache = await caches.open('allinone-one-models');
+        var base = own ? oneBase(own) : null;
+        var keys = await cache.keys();
+        for (var k = 0; k < keys.length; k++) {
+          if (!base || keys[k].url.indexOf(base) === 0) await cache.delete(keys[k]);
+        }
+      } catch (e) { /* nothing saved */ }
+      return null;
+    }
     var support = await checkSupport();
     var mod = await loadModule();
     if (state.modelId === catalogId) await unload();
