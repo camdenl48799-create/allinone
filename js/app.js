@@ -7,6 +7,7 @@
   var safety = ALLINONE.safety;
   var brain = ALLINONE.brain;
   var ui = ALLINONE.ui;
+  var bob = ALLINONE.bob;
 
   var state = {
     assistantName: config.DEFAULT_ASSISTANT_NAME,
@@ -14,7 +15,8 @@
     personality: config.DEFAULT_PERSONALITY,
     safeMode: true,
     setupComplete: false,
-    history: [],
+    conversations: [],   // newest first: { id, title, messages, createdAt, updatedAt }
+    activeId: null,      // null = a fresh, empty chat
     engine: {
       mode: (config.ENGINE && config.ENGINE.defaultMode) || 'offline-lite',
       modelId: null
@@ -22,6 +24,8 @@
   };
 
   var busy = false;
+  var pendingReply = null;  // timer while Bob is "thinking"
+  var streaming = null;     // controller while the reply is being written out
 
   function validPersonality(id) {
     for (var i = 0; i < config.PERSONALITIES.length; i++) {
@@ -29,6 +33,102 @@
     }
     return false;
   }
+
+  /* ---------- chats ---------- */
+
+  function activeChat() {
+    for (var i = 0; i < state.conversations.length; i++) {
+      if (state.conversations[i].id === state.activeId) return state.conversations[i];
+    }
+    return null;
+  }
+
+  function activeMessages() {
+    var chat = activeChat();
+    return chat ? chat.messages : [];
+  }
+
+  function newId() {
+    return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  }
+
+  // A chat only gets saved once something is said in it.
+  function ensureChat(firstText) {
+    var chat = activeChat();
+    if (chat) return chat;
+    var now = Date.now();
+    chat = {
+      id: newId(),
+      title: storage.titleFrom(firstText),
+      messages: [],
+      createdAt: now,
+      updatedAt: now
+    };
+    state.conversations.unshift(chat);
+    state.conversations = state.conversations.slice(0, config.MAX_CONVERSATIONS || 50);
+    state.activeId = chat.id;
+    return chat;
+  }
+
+  function pushMessage(role, text) {
+    var chat = ensureChat(text);
+    chat.messages.push({ role: role, text: text, ts: Date.now() });
+    if (chat.messages.length > config.MAX_HISTORY) {
+      chat.messages = chat.messages.slice(-config.MAX_HISTORY);
+    }
+    chat.updatedAt = Date.now();
+
+    // Most recently used chat goes to the top of the sidebar.
+    var i = state.conversations.indexOf(chat);
+    if (i > 0) {
+      state.conversations.splice(i, 1);
+      state.conversations.unshift(chat);
+    }
+    saveState();
+    renderChatList();
+  }
+
+  function renderChatList() {
+    ui.renderChatList(state.conversations, state.activeId);
+  }
+
+  function showActiveChat() {
+    ui.renderConversation(activeMessages(), state.assistantName);
+  }
+
+  function openChat(id) {
+    cancelReply(true);
+    state.activeId = id;
+    saveState();
+    showActiveChat();
+    renderChatList();
+    ui.closeSidebar();
+    ui.focusMessageInput();
+  }
+
+  function newChat() {
+    cancelReply(true);
+    state.activeId = null;
+    saveState();
+    showActiveChat();
+    renderChatList();
+    ui.closeSidebar();
+    ui.focusMessageInput();
+  }
+
+  function deleteChat(id) {
+    if (id === state.activeId) cancelReply(true);
+    state.conversations = state.conversations.filter(function (c) { return c.id !== id; });
+    if (state.activeId === id) {
+      state.activeId = null;
+      showActiveChat();
+    }
+    saveState();
+    renderChatList();
+    ui.toast('Chat deleted');
+  }
+
+  /* ---------- saving ---------- */
 
   function loadState() {
     // Prefer the current key; fall back to the previous v1 key so users keep their data.
@@ -54,21 +154,8 @@
 
     state.safeMode = migrated.safeMode !== false;
     state.setupComplete = migrated.setupComplete === true;
-
-    if (Object.prototype.toString.call(migrated.history) === '[object Array]') {
-      var cleaned = [];
-      for (var i = 0; i < migrated.history.length; i++) {
-        var m = migrated.history[i];
-        if (!m || typeof m.text !== 'string') continue;
-        if (m.role !== 'user' && m.role !== 'ai') continue;
-        cleaned.push({
-          role: m.role,
-          text: String(m.text),
-          ts: typeof m.ts === 'number' ? m.ts : Date.now()
-        });
-      }
-      state.history = cleaned.slice(-config.MAX_HISTORY);
-    }
+    state.conversations = migrated.conversations || [];
+    state.activeId = migrated.activeId || null;
 
     if (migrated.engine && typeof migrated.engine === 'object') {
       state.engine.mode = migrated.engine.mode === 'webgpu' ? 'webgpu' : 'offline-lite';
@@ -86,20 +173,15 @@
       personality: state.personality,
       safeMode: state.safeMode,
       setupComplete: state.setupComplete,
-      history: state.history.slice(-config.MAX_HISTORY),
+      conversations: state.conversations,
+      activeId: state.activeId,
+      // Older versions of the app read this list.
+      history: activeMessages().slice(-config.MAX_HISTORY),
       engine: {
         mode: state.engine.mode,
         modelId: state.engine.modelId
       }
     });
-  }
-
-  function pushHistory(role, text) {
-    state.history.push({ role: role, text: text, ts: Date.now() });
-    if (state.history.length > config.MAX_HISTORY) {
-      state.history = state.history.slice(-config.MAX_HISTORY);
-    }
-    saveState();
   }
 
   function applyAction(action) {
@@ -123,35 +205,27 @@
     }
   }
 
-  function sendMessage(rawText) {
-    var text = String(rawText == null ? '' : rawText).trim();
-    if (!text || busy) return;
+  /* ---------- talking ---------- */
 
-    if (state.safeMode) {
-      var check = safety.checkMessage(text);
-      if (!check.ok) {
-        ui.addMessage('user', text, { ts: Date.now() });
-        ui.addMessage('system', '\u26A0\uFE0F ' + check.reason);
-        ui.clearMessageInput();
-        return;
-      }
-    }
+  function setBusy(value) {
+    busy = value;
+    ui.setBusy(value);
+  }
 
-    ui.addMessage('user', text, { ts: Date.now() });
-    pushHistory('user', text);
-    ui.clearMessageInput();
-    busy = true;
+  // Bob "thinks" for a moment, then writes the reply out word by word.
+  function makeReply(userText) {
+    setBusy(true);
+    ui.showTyping(bob.moodFor(userText));
 
-    ui.showTyping();
+    var delay = 380 + Math.min(900, userText.length * 14);
 
-    var delay = 320 + Math.min(900, text.length * 14);
-
-    setTimeout(function () {
+    pendingReply = setTimeout(function () {
+      pendingReply = null;
       ui.hideTyping();
 
       var result;
       try {
-        result = brain.respond(text, {
+        result = brain.respond(userText, {
           assistantName: state.assistantName,
           personality: state.personality,
           userName: state.userName
@@ -163,17 +237,101 @@
 
       applyAction(result.action);
 
-      ui.addMessage('ai', result.text, { ts: Date.now() });
-      pushHistory('ai', result.text);
-      busy = false;
+      streaming = ui.streamMessage(result.text, function (finalText, stopped) {
+        streaming = null;
+        if (finalText.trim()) pushMessage('ai', finalText);
+        setBusy(false);
+        ui.bobReact(stopped ? 'stop' : 'happy', stopped ? 2200 : 1500);
+      });
     }, delay);
   }
+
+  function sendMessage(rawText) {
+    var text = String(rawText == null ? '' : rawText).trim();
+    if (!text || busy) return;
+
+    if (state.safeMode) {
+      var check = safety.checkMessage(text);
+      if (!check.ok) {
+        ui.addMessage('user', text);
+        ui.addMessage('system', '⚠️ ' + check.reason);
+        ui.clearMessageInput();
+        ui.bobReact('stop', 2200);
+        return;
+      }
+    }
+
+    ui.addMessage('user', text);
+    pushMessage('user', text);
+    ui.clearMessageInput();
+    makeReply(text);
+  }
+
+  /**
+   * Stop the reply. While Bob is still thinking, nothing is kept.
+   * While he is writing, the words so far are kept.
+   * quiet = true when switching chats (no note, no stop sign).
+   */
+  function cancelReply(quiet) {
+    if (!busy) return;
+
+    if (pendingReply) {
+      clearTimeout(pendingReply);
+      pendingReply = null;
+      ui.hideTyping();
+      setBusy(false);
+      if (!quiet) {
+        ui.addMessage('system', 'Stopped. Send another message whenever you\'re ready.');
+        ui.bobReact('stop', 2200);
+      }
+      return;
+    }
+
+    if (streaming) {
+      if (quiet) {
+        var s = streaming;
+        streaming = null;
+        s.abandon();
+        setBusy(false);
+      } else {
+        streaming.stop();  // its finish callback saves the partial reply
+      }
+    }
+  }
+
+  function stopReply() {
+    cancelReply(false);
+  }
+
+  // "Try again" on the last reply: drop it and answer the same message again.
+  function retryLast() {
+    if (busy) return;
+    var chat = activeChat();
+    if (!chat || !chat.messages.length) return;
+    var last = chat.messages[chat.messages.length - 1];
+    if (last.role !== 'ai') return;
+
+    var prevUser = null;
+    for (var i = chat.messages.length - 2; i >= 0; i--) {
+      if (chat.messages[i].role === 'user') { prevUser = chat.messages[i]; break; }
+    }
+    if (!prevUser) return;
+
+    chat.messages.pop();
+    saveState();
+    ui.removeLastAiMessage();
+    makeReply(prevUser.text);
+  }
+
+  /* ---------- setup and settings ---------- */
 
   function openSetup() {
     ui.openSetup(state.assistantName || config.DEFAULT_ASSISTANT_NAME);
     ui.renderNameSuggestions(config.SUGGESTED_NAMES, function (name) {
       var input = ui.els.setupNameInput;
       if (input) input.value = name;
+      ui.hideSetupError();
+      ui.bobReact('happy', 1500, 'setup');
     });
     ui.highlightSuggestion(state.assistantName);
   }
@@ -182,46 +340,21 @@
     var check = safety.checkName(ui.getSetupName());
     if (!check.ok) {
       ui.showSetupError(check.reason);
+      ui.bobReact('stop', 1800, 'setup');
       return;
     }
 
     state.assistantName = check.value;
     state.setupComplete = true;
+    state.activeId = null;
     saveState();
 
     ui.setAssistantName(state.assistantName);
     ui.closeSetup();
-
-    ui.clearChat();
-    state.history = [];
-    saveState();
-    greet();
+    showActiveChat();
+    renderChatList();
+    ui.bobReact('happy', 1500);
     ui.focusMessageInput();
-  }
-
-  function greet() {
-    var text =
-      'Hi! I\'m **' + state.assistantName + '**, your ' + config.APP_NAME + ' assistant.\n\n' +
-      'I run entirely on your device — no accounts, no internet, no API keys. ' +
-      'I\'m a small local rule-based assistant, so my knowledge is limited and I\'ll be honest about that.\n\n' +
-      'Ask me anything, or tap one of the suggestions below.';
-
-    ui.addMessage('ai', text, { ts: Date.now() });
-    pushHistory('ai', text);
-  }
-
-  function restoreHistory() {
-    ui.clearChat();
-
-    if (state.history.length) {
-      for (var i = 0; i < state.history.length; i++) {
-        var msg = state.history[i];
-        ui.addMessage(msg.role, msg.text, { noScroll: true, ts: msg.ts });
-      }
-      ui.scrollToBottom();
-    } else {
-      greet();
-    }
   }
 
   function saveNameFromSettings() {
@@ -238,24 +371,21 @@
     ui.hideSettingsError();
     ui.toast('Name updated');
 
-    if (changed) {
+    if (changed && activeMessages().length) {
       ui.addMessage('system', 'You can call me **' + state.assistantName + '** now.');
     }
   }
 
-  function clearChat() {
-    state.history = [];
-    saveState();
-    ui.clearChat();
+  function deleteCurrentChat() {
     ui.closeSettings();
-    greet();
-    ui.toast('Chat cleared');
+    if (state.activeId) deleteChat(state.activeId);
+    else ui.toast('Nothing to delete yet');
   }
 
   function resetApp() {
     var ok = false;
     try {
-      ok = global.confirm('Reset ALLINONE? This clears your assistant name, settings, and chat history.');
+      ok = global.confirm('Reset ALLINONE? This clears your assistant name, settings, and all chats.');
     } catch (e) {
       ok = true;
     }
@@ -277,8 +407,24 @@
       sendMessage(ui.getMessageInput());
     });
 
+    // Enter sends, Shift+Enter makes a new line.
+    ui.els.input.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      sendMessage(ui.getMessageInput());
+    });
+
+    if (ui.els.stopBtn) ui.els.stopBtn.addEventListener('click', stopReply);
+
+    ui.onChatAction({ open: openChat, remove: deleteChat, retry: retryLast });
+
+    [ui.els.newChatBtn, ui.els.newChatTopBtn].forEach(function (btn) {
+      if (btn) btn.addEventListener('click', newChat);
+    });
+
     if (ui.els.settingsBtn) {
       ui.els.settingsBtn.addEventListener('click', function () {
+        ui.closeSidebar();
         ui.openSettings(state);
       });
     }
@@ -341,12 +487,15 @@
       });
     }
 
-    if (ui.els.clearChatBtn) ui.els.clearChatBtn.addEventListener('click', clearChat);
+    if (ui.els.clearChatBtn) ui.els.clearChatBtn.addEventListener('click', deleteCurrentChat);
     if (ui.els.resetAppBtn)  ui.els.resetAppBtn.addEventListener('click', resetApp);
 
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && ui.els.settingsOverlay && !ui.els.settingsOverlay.hidden) {
+      if (e.key !== 'Escape') return;
+      if (ui.els.settingsOverlay && !ui.els.settingsOverlay.hidden) {
         ui.closeSettings();
+      } else if (ui.isSidebarOpen()) {
+        ui.closeSidebar();
       }
     });
   }
@@ -363,14 +512,15 @@
     }
 
     ui.setAssistantName(state.assistantName);
-    ui.renderChips(config.QUICK_CHIPS, sendMessage);
+    ui.renderStarters(config.STARTERS, sendMessage);
     ui.buildPersonalityOptions(config.PERSONALITIES, state.personality);
     ui.syncSettings(state);
     bindEvents();
+    renderChatList();
+    showActiveChat();
 
     if (state.setupComplete) {
       ui.closeSetup();
-      restoreHistory();
     } else {
       openSetup();
     }
@@ -378,6 +528,8 @@
     ALLINONE.app = {
       state: state,
       send: sendMessage,
+      stop: stopReply,
+      newChat: newChat,
       setAssistantName: function (name) {
         var check = safety.checkName(name);
         if (!check.ok) return false;

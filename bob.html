@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0b0c0e" />
+<meta name="color-scheme" content="dark" />
+<title>Meet Bob · ALLINONE</title>
+<link rel="icon" type="image/svg+xml" href="img/bob-icon.svg" />
+<link rel="apple-touch-icon" href="img/bob-180.png" />
+<link rel="stylesheet" href="css/bob.css" />
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background:
+      radial-gradient(ellipse 70% 50% at 50% -10%, rgba(224, 30, 43, 0.18), transparent 70%),
+      #0b0c0e;
+    color: #f2f3f5;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  main {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: calc(40px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom));
+    text-align: center;
+  }
+  .eyebrow {
+    margin: 0 0 10px;
+    color: #ff7882;
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  h1 {
+    margin: 0 0 10px;
+    font-size: clamp(30px, 6vw, 44px);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+  }
+  .lede {
+    margin: 0 auto 8px;
+    max-width: 460px;
+    color: #a8aeb8;
+    line-height: 1.6;
+  }
+  .stage {
+    display: grid;
+    place-items: center;
+    height: clamp(220px, 52vw, 300px);
+    margin: 18px 0 8px;
+  }
+  .stage .bob { width: clamp(160px, 40vw, 220px); height: auto; }
+  .caption {
+    min-height: 24px;
+    margin: 0 0 18px;
+    color: #d9dce1;
+    font-size: 15px;
+  }
+  .moods {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin: 0 0 40px;
+  }
+  .moods button {
+    min-height: 44px;
+    padding: 10px 16px;
+    border: 1px solid #343940;
+    border-radius: 7px;
+    background: #121416;
+    color: #f2f3f5;
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .moods button:hover { border-color: #ff7882; }
+  .moods button[aria-pressed="true"] { background: #e01e2b; border-color: transparent; }
+  .moods button:focus-visible { outline: 2px solid #ff8d96; outline-offset: 3px; }
+  h2 {
+    margin: 0 0 16px;
+    color: #a8aeb8;
+    font-size: 12px;
+    font-weight: 650;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .sizes {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: flex-end;
+    gap: 28px;
+    padding: 24px 16px;
+    border: 1px solid #343940;
+    border-radius: 10px;
+    background: #121416;
+  }
+  .sizes figure { margin: 0; display: grid; justify-items: center; gap: 10px; }
+  .sizes figcaption { color: #a8aeb8; font-size: 12px; }
+  .back { display: inline-block; margin-top: 28px; color: #ff8d96; }
+</style>
+</head>
+<body>
+<main>
+  <p class="eyebrow">ALLINONE mascot</p>
+  <h1>Meet Bob.</h1>
+  <p class="lede">A squishy red clay ball who changes shape to show what ALLINONE is doing. Move your mouse or tap around and he'll watch you.</p>
+
+  <div class="stage" id="stage"></div>
+  <p class="caption" id="caption" aria-live="polite"></p>
+
+  <div class="moods" id="moods" role="group" aria-label="Bob's moods"></div>
+
+  <h2>Where Bob shows up</h2>
+  <div class="sizes" id="sizes"></div>
+
+  <a class="back" href="./">Open ALLINONE</a>
+</main>
+
+<script src="js/bob.js"></script>
+<script>
+  (function () {
+    'use strict';
+    var bob = window.ALLINONE.bob;
+
+    var MOODS = [
+      { id: 'idle',     label: 'Idle',     caption: 'Just chilling. Blinks, breathes, and watches your pointer.' },
+      { id: 'thinking', label: 'Thinking', caption: 'Rocks side to side while ideas bubble up.' },
+      { id: 'writing',  label: 'Writing',  caption: 'Squishes into a sheet of paper when making code, scripts, or stories.' },
+      { id: 'math',     label: 'Math',     caption: 'Eyes dart around while the numbers float by.' },
+      { id: 'happy',    label: 'Happy',    caption: 'Two squishy hops when a reply is ready.' },
+      { id: 'stop',     label: 'Stop',     caption: 'Holds up a stop sign when something is stopped or blocked.' },
+      { id: 'pause',    label: 'Pause',    caption: 'Sleepy eyes and a pause sign. (Ready for when pausing is added.)' }
+    ];
+
+    var stage = document.getElementById('stage');
+    var caption = document.getElementById('caption');
+    var moods = document.getElementById('moods');
+    var current = 'idle';
+
+    stage.innerHTML = bob.svg({ size: 220, look: true, label: 'Bob the Ball' });
+    bob.startLooking();
+
+    function pick(mood) {
+      current = mood.id;
+      if (mood.id === 'happy') {
+        bob.setMood(stage, 'idle');
+        bob.react(stage, 'happy', 1500);
+      } else {
+        bob.setMood(stage, mood.id);
+      }
+      caption.textContent = mood.caption;
+      Array.prototype.forEach.call(moods.children, function (b) {
+        b.setAttribute('aria-pressed', b.getAttribute('data-mood') === current ? 'true' : 'false');
+      });
+    }
+
+    MOODS.forEach(function (mood) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = mood.label;
+      b.setAttribute('data-mood', mood.id);
+      b.addEventListener('click', function () { pick(mood); });
+      moods.appendChild(b);
+    });
+
+    document.getElementById('sizes').innerHTML =
+      '<figure>' + bob.svg({ size: 30, detail: 'mini' }) + '<figcaption>Chat</figcaption></figure>' +
+      '<figure>' + bob.svg({ size: 42, look: true }) + '<figcaption>Header</figcaption></figure>' +
+      '<figure>' + bob.svg({ size: 80, look: true }) + '<figcaption>Setup</figcaption></figure>' +
+      '<figure><img src="img/bob-icon.svg" width="32" height="32" alt=""><figcaption>Tab icon</figcaption></figure>';
+
+    pick(MOODS[0]);
+  })();
+</script>
+</body>
+</html>

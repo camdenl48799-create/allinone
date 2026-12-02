@@ -14,7 +14,8 @@
     // Storage key. Migration helper in storage.js handles older v1 records.
     STORAGE_KEY: 'allinone.state.v2',
     STORAGE_VERSION: 2,
-    MAX_HISTORY: 200,
+    MAX_HISTORY: 200,          // messages per chat
+    MAX_CONVERSATIONS: 50,     // chats kept in the sidebar
 
     // Local engine defaults (WebGPU / Offline Lite)
     ENGINE: {
@@ -25,7 +26,7 @@
     },
 
     SUGGESTED_NAMES: [
-      'Nova', 'Ace', 'Pixel', 'Orion', 'Luna', 'Byte',
+      'Bob', 'Nova', 'Ace', 'Pixel', 'Orion', 'Luna', 'Byte',
       'Ember', 'Sage', 'Zephyr', 'Comet', 'Rune', 'Echo'
     ],
 
@@ -38,6 +39,14 @@
     ],
 
     DEFAULT_PERSONALITY: 'friendly',
+
+    // Cards on the start screen of a new chat.
+    STARTERS: [
+      { icon: 'smile', title: 'Tell me a joke', detail: 'Something to make me laugh', prompt: 'Tell me a joke' },
+      { icon: 'math', title: 'Do some math', detail: 'What is (12 × 4) + 7?', prompt: 'What is (12 * 4) + 7?' },
+      { icon: 'cube', title: 'Roblox Studio tips', detail: 'Build better games', prompt: 'Roblox Studio tips' },
+      { icon: 'spark', title: 'Give me a game idea', detail: 'Something fun to make', prompt: 'Give me a game idea' }
+    ],
 
     QUICK_CHIPS: [
       'What can you do?',
