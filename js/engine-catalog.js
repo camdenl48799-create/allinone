@@ -19,6 +19,8 @@
     {
       id: 'one-1',
       displayName: 'ONE-1',
+      // When models/one-1/manifest.json exists on the site, ONE-1 turns on by itself.
+      manifestUrl: 'models/one-1/manifest.json',
       short: 'ALLINONE\'s first own model',
       family: 'ALLINONE',
       source: 'ALLINONE',
@@ -99,10 +101,29 @@
     return !!(m && m.available);
   }
 
+  /** ALLINONE's own model (kept in saved settings even before it's released). */
+  function isOwn(id) {
+    var m = get(id);
+    return !!(m && m.family === 'ALLINONE');
+  }
+
+  /** Turn on a model once its files are found on the site. */
+  function markAvailable(id, patch) {
+    for (var i = 0; i < CATALOG.length; i++) {
+      if (CATALOG[i].id === id) {
+        Object.assign(CATALOG[i], patch || {}, { available: true });
+        return true;
+      }
+    }
+    return false;
+  }
+
   ALLINONE.engineCatalog = {
     list: list,
     get: get,
     isSelectable: isSelectable,
+    isOwn: isOwn,
+    markAvailable: markAvailable,
     // Expose raw length for tests
     _count: CATALOG.length
   };

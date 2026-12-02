@@ -102,12 +102,8 @@ describe('storage migration', () => {
     assert.deepEqual(state.engine.downloaded, []);
   });
 
-  it('drops a non-selectable (roadmap) modelId', () => {
-    const saved = {
-      assistantName: 'Nova',
-      engine: { mode: 'webgpu', modelId: 'one-1' }
-    };
-    const state = storage.migrateState(saved);
-    assert.equal(state.engine.modelId, null);
+  it('remembers ALLINONE\'s own model (ONE-1) even before it is released', () => {
+    const state = storage.migrateState({ assistantName: 'Nova', engine: { mode: 'webgpu', modelId: 'one-1' } });
+    assert.equal(state.engine.modelId, 'one-1');
   });
 });

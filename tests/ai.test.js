@@ -183,7 +183,7 @@ describe('AI safety and saving', () => {
 
   it('only remembers downloads of models ALLINONE offers', () => {
     const st = storage.migrateState({ engine: { mode: 'webgpu', modelId: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC', downloaded: ['Qwen2.5-0.5B-Instruct-q4f16_1-MLC', 'one-1', 42] } });
-    assert.deepEqual(st.engine.downloaded, []);
+    assert.deepEqual(st.engine.downloaded, ['one-1'], 'ALLINONE\'s own model is kept; outside ones are dropped');
     assert.equal(st.engine.modelId, null);
   });
 });

@@ -151,7 +151,8 @@
     if (saved.engine && typeof saved.engine === 'object') {
       if (Array.isArray(saved.engine.downloaded)) {
         out.engine.downloaded = saved.engine.downloaded.filter(function (id) {
-          return typeof id === 'string' && (!ALLINONE.engineCatalog || ALLINONE.engineCatalog.isSelectable(id));
+          return typeof id === 'string' && (!ALLINONE.engineCatalog ||
+            ALLINONE.engineCatalog.isSelectable(id) || ALLINONE.engineCatalog.isOwn(id));
         });
       }
       if (saved.engine.mode === 'webgpu' || saved.engine.mode === 'offline-lite') {
@@ -160,7 +161,7 @@
       if (typeof saved.engine.modelId === 'string' && saved.engine.modelId) {
         // Only keep modelId if the catalog still considers it selectable
         if (ALLINONE.engineCatalog && typeof ALLINONE.engineCatalog.isSelectable === 'function') {
-          if (ALLINONE.engineCatalog.isSelectable(saved.engine.modelId)) {
+          if (ALLINONE.engineCatalog.isSelectable(saved.engine.modelId) || ALLINONE.engineCatalog.isOwn(saved.engine.modelId)) {
             out.engine.modelId = saved.engine.modelId;
           }
         } else {

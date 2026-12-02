@@ -84,7 +84,7 @@ describe('Bob understands everyday chat', () => {
     const laugh = c.say('hahaha');
     assert.match(laugh.text, /another|one more/i);
     const next = c.say('yes');
-    assert.match(next.text, /\n/, 'should be a joke');
+    assert.equal(next.intent, 'joke', 'should be a joke');
   });
 
   it('plays a riddle: hint, wrong guess, then the right answer', () => {
@@ -101,7 +101,7 @@ describe('Bob understands everyday chat', () => {
   it('a new request right after a riddle is not treated as a guess', () => {
     const c = chat('r2');
     c.say('riddle');
-    assert.match(c.say('tell me a joke').text, /\n/);
+    assert.equal(c.say('tell me a joke').intent, 'joke');
   });
 
   it('saying your name during a riddle still saves your name', () => {
