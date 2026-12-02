@@ -3,21 +3,36 @@
 
   var ALLINONE = (global.ALLINONE = global.ALLINONE || {});
   var config = ALLINONE.config;
+  var bob = ALLINONE.bob;
 
   var els = {};
   var toastTimer = null;
+  var assistantName = '';
+  var chatHandlers = { open: function () {}, remove: function () {}, retry: function () {} };
 
   function $(id) { return document.getElementById(id); }
 
   function cacheDom() {
+    els.app = $('app');
+    els.sidebar = $('sidebar');
+    els.scrim = $('scrim');
+    els.menuBtn = $('menuBtn');
+    els.sidebarClose = $('sidebarClose');
+    els.sidebarLogo = $('sidebarLogo');
+    els.newChatBtn = $('newChatBtn');
+    els.newChatTopBtn = $('newChatTopBtn');
+    els.chatList = $('chatList');
+    els.chatListEmpty = $('chatListEmpty');
+
     els.brandLogo = $('brandLogo');
     els.aiNameLabel = $('aiNameLabel');
     els.chat = $('chat');
-    els.chips = $('chips');
+    els.starters = $('starters');
     els.composer = $('composer');
     els.input = $('input');
     els.sendBtn = $('sendBtn');
     els.stopBtn = $('stopBtn');
+    els.disclaimer = $('disclaimer');
     els.settingsBtn = $('settingsBtn');
 
     els.setupOverlay = $('setupOverlay');
@@ -41,20 +56,36 @@
     els.toast = $('toast');
   }
 
-  var bob = ALLINONE.bob;
+  /* ---------- icons ---------- */
+
+  var ICONS = {
+    copy: '<rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4.5A2.5 2.5 0 0 1 2 12.5v-8A2.5 2.5 0 0 1 4.5 2h8A2.5 2.5 0 0 1 15 4.5V5"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    retry: '<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/>',
+    trash: '<path d="M3 6h18"/><path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3h5A1.5 1.5 0 0 1 16 4.5V6"/><path d="m19 6-1 13.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 19.5L5 6"/>',
+    smile: '<circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9.5h.01M15 9.5h.01"/>',
+    math: '<path d="M5 7h6M8 4v6M14 7h5M5 17h6M14.5 14.5l4 4M18.5 14.5l-4 4"/>',
+    cube: '<path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+    spark: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8Z"/>'
+  };
+
+  function icon(name, size) {
+    var s = size || 18;
+    return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" ' +
+      'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || '') + '</svg>';
+  }
+
+  /* ---------- Bob ---------- */
 
   // Small, still Bob for chat avatars (cheap enough for long chats).
   function logoSVG(size) {
     return bob.svg({ size: size || 40, detail: 'mini' });
   }
 
-  // Bob in the header: full detail, eyes follow the pointer.
-  function renderBrandLogo() {
-    if (els.brandLogo) els.brandLogo.innerHTML = bob.svg({ size: 42, look: true });
-  }
-
-  function renderSetupLogo() {
+  function renderBobs() {
+    if (els.brandLogo) els.brandLogo.innerHTML = bob.svg({ size: 36, look: true });
     if (els.setupLogo) els.setupLogo.innerHTML = bob.svg({ size: 80, look: true });
+    if (els.sidebarLogo) els.sidebarLogo.innerHTML = logoSVG(26);
   }
 
   /** Bob's ongoing mood in the header (e.g. while a reply is being made). */
@@ -66,6 +97,8 @@
   function bobReact(mood, ms, where) {
     bob.react(where === 'setup' ? els.setupLogo : els.brandLogo, mood, ms);
   }
+
+  /* ---------- text formatting ---------- */
 
   function escapeHtml(str) {
     return String(str == null ? '' : str).replace(/[&<>"']/g, function (ch) {
@@ -107,7 +140,7 @@
 
       if (inCode) { codeLines.push(line); continue; }
 
-      var bullet = line.match(/^\s*[-*\u2022]\s+(.*)$/);
+      var bullet = line.match(/^\s*[-*•]\s+(.*)$/);
       if (bullet) {
         if (!listOpen) { html += '<ul>'; listOpen = true; }
         html += '<li>' + inlineFormat(bullet[1]) + '</li>';
@@ -126,47 +159,253 @@
     return html;
   }
 
+  /* ---------- chat area ---------- */
+
+  function nearBottom() {
+    if (!els.chat) return true;
+    return els.chat.scrollHeight - els.chat.scrollTop - els.chat.clientHeight < 80;
+  }
+
   function scrollToBottom() {
     if (!els.chat) return;
     try { els.chat.scrollTop = els.chat.scrollHeight; } catch (e) {}
   }
 
-  function formatTime(ts) {
+  function setEmpty(isEmpty) {
+    if (els.app) els.app.classList.toggle('is-empty', !!isEmpty);
+    if (els.starters) els.starters.hidden = !isEmpty;
+  }
+
+  function removeEmpty() {
+    var empty = $('emptyState');
+    if (empty && empty.parentNode) empty.parentNode.removeChild(empty);
+    setEmpty(false);
+  }
+
+  function showEmpty() {
+    if (!els.chat) return;
+    els.chat.innerHTML =
+      '<section class="empty" id="emptyState">' +
+        '<div class="empty-bob" id="heroBob">' + bob.svg({ size: 84, look: true }) + '</div>' +
+        '<h2 class="empty-title">What can I help with?</h2>' +
+        '<p class="empty-sub">I\'m <strong id="emptyName">' + escapeHtml(assistantName) + '</strong>. ' +
+          'I run right on your device: no accounts, no internet, no API keys.</p>' +
+      '</section>';
+    setEmpty(true);
+  }
+
+  function copyText(text, button) {
+    function done() {
+      if (button) {
+        button.innerHTML = icon('check', 16);
+        button.classList.add('done');
+        setTimeout(function () {
+          button.innerHTML = icon('copy', 16);
+          button.classList.remove('done');
+        }, 1400);
+      }
+      toast('Copied');
+    }
+
     try {
-      var d = ts ? new Date(ts) : new Date();
-      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    } catch (e) { return ''; }
+      if (global.navigator && navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, fallback);
+        return;
+      }
+    } catch (e) { /* use the fallback */ }
+    fallback();
+
+    function fallback() {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        done();
+      } catch (e) {
+        toast('Could not copy');
+      }
+    }
+  }
+
+  function addActions(wrap, text) {
+    var body = wrap.querySelector('.msg-body');
+    if (!body) return;
+    var row = document.createElement('div');
+    row.className = 'msg-actions';
+
+    var copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'act';
+    copy.setAttribute('aria-label', 'Copy reply');
+    copy.title = 'Copy';
+    copy.innerHTML = icon('copy', 16);
+    copy.addEventListener('click', function () { copyText(text, copy); });
+
+    var retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'act act-retry';
+    retry.setAttribute('aria-label', 'Try again');
+    retry.title = 'Try again';
+    retry.innerHTML = icon('retry', 16);
+    retry.hidden = true;
+    retry.addEventListener('click', function () { chatHandlers.retry(); });
+
+    row.appendChild(copy);
+    row.appendChild(retry);
+    body.appendChild(row);
+  }
+
+  // Only the newest reply gets a "Try again" button.
+  function refreshRetry() {
+    if (!els.chat) return;
+    var buttons = els.chat.querySelectorAll('.act-retry');
+    for (var i = 0; i < buttons.length; i++) buttons[i].hidden = true;
+    var msgs = els.chat.querySelectorAll('.msg:not(.system)');
+    var last = msgs[msgs.length - 1];
+    if (last && last.classList.contains('ai') && !last.classList.contains('typing') && !last.classList.contains('streaming')) {
+      var btn = last.querySelector('.act-retry');
+      if (btn) btn.hidden = false;
+    }
+  }
+
+  function buildAiMessage() {
+    var wrap = document.createElement('div');
+    wrap.className = 'msg ai';
+    wrap.innerHTML =
+      '<div class="avatar">' + logoSVG(28) + '</div>' +
+      '<div class="msg-body"><div class="content"></div></div>';
+    return wrap;
   }
 
   function addMessage(role, text, options) {
     options = options || {};
     if (!els.chat) return null;
+    removeEmpty();
 
-    var wrap = document.createElement('div');
-    wrap.className = 'msg ' + (role === 'user' ? 'user' : role === 'system' ? 'system' : 'ai');
-
+    var wrap;
     if (role === 'ai') {
-      var avatar = document.createElement('div');
-      avatar.className = 'avatar';
-      avatar.innerHTML = logoSVG(30);
-      wrap.appendChild(avatar);
+      wrap = buildAiMessage();
+      wrap.querySelector('.content').innerHTML = formatText(text);
+      addActions(wrap, text);
+    } else if (role === 'user') {
+      wrap = document.createElement('div');
+      wrap.className = 'msg user';
+      var bubble = document.createElement('div');
+      bubble.className = 'bubble';
+      bubble.innerHTML = formatText(text);
+      wrap.appendChild(bubble);
+    } else {
+      wrap = document.createElement('div');
+      wrap.className = 'msg system';
+      var note = document.createElement('div');
+      note.className = 'note';
+      note.innerHTML = formatText(text);
+      wrap.appendChild(note);
     }
 
-    var bubble = document.createElement('div');
-    bubble.className = 'bubble';
-    bubble.innerHTML = formatText(text);
-
-    if (options.ts && role !== 'system') {
-      var time = document.createElement('span');
-      time.className = 'time';
-      time.textContent = formatTime(options.ts);
-      bubble.appendChild(time);
-    }
-
-    wrap.appendChild(bubble);
     els.chat.appendChild(wrap);
+    if (!options.noRefresh) refreshRetry();
     if (!options.noScroll) scrollToBottom();
     return wrap;
+  }
+
+  function renderConversation(messages, name) {
+    if (name) assistantName = name;
+    clearChat();
+    if (!messages || !messages.length) {
+      showEmpty();
+      return;
+    }
+    for (var i = 0; i < messages.length; i++) {
+      addMessage(messages[i].role, messages[i].text, { noScroll: true, noRefresh: true });
+    }
+    refreshRetry();
+    scrollToBottom();
+  }
+
+  function lastChildDeep(el) {
+    var node = el.lastElementChild;
+    if (!node) return el;
+    if (node.tagName === 'UL') return node.lastElementChild || node;
+    if (node.tagName === 'PRE') return node.querySelector('code') || node;
+    return node;
+  }
+
+  /**
+   * Write the reply out word by word, like newer AI apps.
+   * done(textShown, wasStopped) runs once it has finished or been stopped.
+   */
+  function streamMessage(text, done) {
+    removeEmpty();
+    var full = String(text == null ? '' : text);
+    var parts = full.split(/(\s+)/);
+    var step = Math.max(1, Math.ceil(parts.length / 70));
+    var shown = 0;
+    var finished = false;
+
+    var wrap = buildAiMessage();
+    wrap.classList.add('streaming');
+    var content = wrap.querySelector('.content');
+    els.chat.appendChild(wrap);
+    els.chat.setAttribute('aria-busy', 'true');
+    scrollToBottom();
+
+    function render(withCursor) {
+      content.innerHTML = formatText(parts.slice(0, shown).join(''));
+      if (withCursor) {
+        var cursor = document.createElement('span');
+        cursor.className = 'cursor';
+        lastChildDeep(content).appendChild(cursor);
+      }
+    }
+
+    var timer = setInterval(function () {
+      var stick = nearBottom();
+      shown = Math.min(parts.length, shown + step);
+      render(true);
+      if (stick) scrollToBottom();
+      if (shown >= parts.length) finish(false);
+    }, 24);
+
+    function finish(stopped) {
+      if (finished) return;
+      finished = true;
+      clearInterval(timer);
+      els.chat.removeAttribute('aria-busy');
+      wrap.classList.remove('streaming');
+      var finalText = parts.slice(0, shown).join('').replace(/\s+$/, '');
+      if (!finalText.trim()) {
+        if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+      } else {
+        render(false);
+        addActions(wrap, finalText);
+      }
+      refreshRetry();
+      done(finalText, stopped);
+    }
+
+    return {
+      stop: function () { finish(true); },
+      // Used when switching chats mid-reply: stop quietly, keep nothing.
+      abandon: function () {
+        finished = true;
+        clearInterval(timer);
+        if (els.chat) els.chat.removeAttribute('aria-busy');
+      }
+    };
+  }
+
+  function removeLastAiMessage() {
+    if (!els.chat) return;
+    var msgs = els.chat.querySelectorAll('.msg.ai:not(.typing)');
+    var last = msgs[msgs.length - 1];
+    if (last && last.parentNode) last.parentNode.removeChild(last);
   }
 
   function clearChat() {
@@ -174,18 +413,22 @@
     hideTyping();
   }
 
+  var TYPING_LABEL = { thinking: 'Thinking', writing: 'Writing', math: 'Doing the math' };
+
   function showTyping(mood) {
     if (!els.chat) return;
     hideTyping();
+    removeEmpty();
     mood = mood || 'thinking';
     var wrap = document.createElement('div');
     wrap.className = 'msg ai typing';
     wrap.id = 'typingIndicator';
     wrap.innerHTML =
-      '<div class="avatar">' + bob.svg({ size: 30, mood: mood }) + '</div>' +
-      '<div class="bubble"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>';
+      '<div class="avatar">' + bob.svg({ size: 28, mood: mood }) + '</div>' +
+      '<div class="msg-body"><span class="shimmer">' + (TYPING_LABEL[mood] || 'Thinking') + '…</span></div>';
     els.chat.appendChild(wrap);
     setBobMood(mood);
+    refreshRetry();
     scrollToBottom();
   }
 
@@ -193,6 +436,104 @@
     var el = $('typingIndicator');
     if (el && el.parentNode) el.parentNode.removeChild(el);
     setBobMood('idle');
+  }
+
+  /* ---------- sidebar ---------- */
+
+  function dayGroup(ts) {
+    var now = new Date();
+    var startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    var day = 86400000;
+    if (ts >= startToday) return 'Today';
+    if (ts >= startToday - day) return 'Yesterday';
+    if (ts >= startToday - 6 * day) return 'Previous 7 days';
+    return 'Older';
+  }
+
+  function renderChatList(conversations, activeId) {
+    if (!els.chatList) return;
+    els.chatList.innerHTML = '';
+    if (els.chatListEmpty) els.chatListEmpty.hidden = conversations.length > 0;
+
+    var lastGroup = null;
+    conversations.forEach(function (chat) {
+      var group = dayGroup(chat.updatedAt);
+      if (group !== lastGroup) {
+        var heading = document.createElement('li');
+        heading.className = 'chat-group';
+        heading.textContent = group;
+        heading.setAttribute('role', 'presentation');
+        els.chatList.appendChild(heading);
+        lastGroup = group;
+      }
+
+      var li = document.createElement('li');
+      li.className = 'chat-row' + (chat.id === activeId ? ' active' : '');
+
+      var open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'chat-item';
+      open.textContent = chat.title;
+      open.title = chat.title;
+      if (chat.id === activeId) open.setAttribute('aria-current', 'page');
+      open.addEventListener('click', function () { chatHandlers.open(chat.id); });
+
+      var del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'chat-del';
+      del.setAttribute('aria-label', 'Delete chat: ' + chat.title);
+      del.title = 'Delete chat';
+      del.innerHTML = icon('trash', 15);
+      del.addEventListener('click', function () { chatHandlers.remove(chat.id); });
+
+      li.appendChild(open);
+      li.appendChild(del);
+      els.chatList.appendChild(li);
+    });
+  }
+
+  function onChatAction(handlers) {
+    for (var k in handlers) {
+      if (Object.prototype.hasOwnProperty.call(handlers, k)) chatHandlers[k] = handlers[k];
+    }
+  }
+
+  function isSidebarOpen() {
+    return !!(els.app && els.app.classList.contains('sidebar-open'));
+  }
+
+  function openSidebar() {
+    if (!els.app) return;
+    els.app.classList.add('sidebar-open');
+    if (els.scrim) els.scrim.hidden = false;
+    if (els.menuBtn) els.menuBtn.setAttribute('aria-expanded', 'true');
+    setTimeout(function () {
+      try { if (els.newChatBtn) els.newChatBtn.focus(); } catch (e) {}
+    }, 60);
+  }
+
+  function closeSidebar() {
+    if (!isSidebarOpen()) return;
+    els.app.classList.remove('sidebar-open');
+    if (els.scrim) els.scrim.hidden = true;
+    if (els.menuBtn) {
+      els.menuBtn.setAttribute('aria-expanded', 'false');
+      if (els.sidebar && els.sidebar.contains(document.activeElement)) {
+        try { els.menuBtn.focus(); } catch (e) {}
+      }
+    }
+  }
+
+  /* ---------- composer ---------- */
+
+  function autosize() {
+    if (!els.input) return;
+    els.input.style.height = 'auto';
+    els.input.style.height = Math.min(els.input.scrollHeight, 200) + 'px';
+  }
+
+  function syncSendButton() {
+    if (els.sendBtn && els.input) els.sendBtn.disabled = !els.input.value.trim();
   }
 
   /** While a reply is being made, the send button turns into a stop button. */
@@ -208,23 +549,33 @@
     }
   }
 
+  function renderStarters(starters, onPick) {
+    if (!els.starters) return;
+    els.starters.innerHTML = '';
+    (starters || []).forEach(function (s) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'starter';
+      btn.innerHTML =
+        '<span class="starter-icon">' + icon(s.icon, 18) + '</span>' +
+        '<span class="starter-text"><span class="starter-title">' + escapeHtml(s.title) + '</span>' +
+        '<span class="starter-detail">' + escapeHtml(s.detail) + '</span></span>';
+      btn.addEventListener('click', function () { onPick(s.prompt); });
+      els.starters.appendChild(btn);
+    });
+  }
+
   function setAssistantName(name) {
+    assistantName = name;
     if (els.aiNameLabel) els.aiNameLabel.textContent = name;
+    if (els.input) els.input.placeholder = 'Message ' + name + '…';
+    if (els.disclaimer) els.disclaimer.textContent = name + ' runs on your device and can make mistakes.';
+    var emptyName = $('emptyName');
+    if (emptyName) emptyName.textContent = name;
     try { document.title = name + ' · ' + config.APP_NAME; } catch (e) {}
   }
 
-  function renderChips(chips, onPick) {
-    if (!els.chips) return;
-    els.chips.innerHTML = '';
-    chips.forEach(function (text) {
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'chip';
-      btn.textContent = text;
-      btn.addEventListener('click', function () { onPick(text); });
-      els.chips.appendChild(btn);
-    });
-  }
+  /* ---------- setup ---------- */
 
   function renderNameSuggestions(names, onPick) {
     if (!els.nameSuggestions) return;
@@ -277,6 +628,8 @@
     if (els.setupError) els.setupError.hidden = true;
   }
 
+  /* ---------- settings ---------- */
+
   function buildPersonalityOptions(personalities, selectedId) {
     if (!els.settingsPersonality) return;
     els.settingsPersonality.innerHTML = '';
@@ -318,8 +671,19 @@
   }
 
   function getMessageInput() { return els.input ? els.input.value : ''; }
-  function clearMessageInput() { if (els.input) els.input.value = ''; }
-  function focusMessageInput() { try { if (els.input) els.input.focus(); } catch (e) {} }
+
+  function clearMessageInput() {
+    if (!els.input) return;
+    els.input.value = '';
+    autosize();
+    syncSendButton();
+  }
+
+  function focusMessageInput() {
+    // Don't pop the phone keyboard open on its own.
+    if (global.matchMedia && global.matchMedia('(hover: none)').matches) return;
+    try { if (els.input) els.input.focus(); } catch (e) {}
+  }
 
   function toast(message, ms) {
     if (!els.toast) return;
@@ -329,11 +693,28 @@
     toastTimer = setTimeout(function () { els.toast.hidden = true; }, ms || 2200);
   }
 
+  function bindLayout() {
+    if (els.menuBtn) {
+      els.menuBtn.addEventListener('click', function () {
+        if (isSidebarOpen()) closeSidebar(); else openSidebar();
+      });
+    }
+    if (els.sidebarClose) els.sidebarClose.addEventListener('click', closeSidebar);
+    if (els.scrim) els.scrim.addEventListener('click', closeSidebar);
+    if (els.input) {
+      els.input.addEventListener('input', function () {
+        autosize();
+        syncSendButton();
+      });
+    }
+    syncSendButton();
+  }
+
   ALLINONE.ui = {
     init: function () {
       cacheDom();
-      renderBrandLogo();
-      renderSetupLogo();
+      renderBobs();
+      bindLayout();
       bob.startLooking();
     },
 
@@ -346,13 +727,22 @@
     escapeHtml: escapeHtml,
 
     addMessage: addMessage,
+    streamMessage: streamMessage,
+    removeLastAiMessage: removeLastAiMessage,
+    renderConversation: renderConversation,
     clearChat: clearChat,
     showTyping: showTyping,
     hideTyping: hideTyping,
     scrollToBottom: scrollToBottom,
 
+    renderChatList: renderChatList,
+    onChatAction: onChatAction,
+    openSidebar: openSidebar,
+    closeSidebar: closeSidebar,
+    isSidebarOpen: isSidebarOpen,
+
     setAssistantName: setAssistantName,
-    renderChips: renderChips,
+    renderStarters: renderStarters,
     renderNameSuggestions: renderNameSuggestions,
     highlightSuggestion: highlightSuggestion,
 

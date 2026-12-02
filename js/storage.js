@@ -36,6 +36,65 @@
     else delete memoryStore[key];
   }
 
+  function cleanMessages(list) {
+    if (!Array.isArray(list)) return [];
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      var m = list[i];
+      if (!m || typeof m.text !== 'string') continue;
+      if (m.role !== 'user' && m.role !== 'ai') continue;
+      out.push({ role: m.role, text: m.text, ts: typeof m.ts === 'number' ? m.ts : Date.now() });
+    }
+    return out;
+  }
+
+  /** Short title for a chat, taken from its first message. */
+  function titleFrom(text) {
+    var t = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+    if (!t) return 'New chat';
+    return t.length > 42 ? t.slice(0, 41).trim() + '…' : t;
+  }
+
+  /**
+   * Saved chats for the sidebar. Older saves only had one "history" list;
+   * that becomes the first chat so nobody loses their messages.
+   */
+  function migrateConversations(saved) {
+    var out = [];
+    var maxChats = (config && config.MAX_CONVERSATIONS) || 50;
+
+    if (Array.isArray(saved.conversations)) {
+      for (var i = 0; i < saved.conversations.length; i++) {
+        var c = saved.conversations[i];
+        if (!c || typeof c.id !== 'string' || !c.id) continue;
+        var messages = cleanMessages(c.messages);
+        if (!messages.length) continue;
+        out.push({
+          id: c.id,
+          title: typeof c.title === 'string' && c.title ? c.title.slice(0, 60) : titleFrom(messages[0].text),
+          messages: messages,
+          createdAt: typeof c.createdAt === 'number' ? c.createdAt : messages[0].ts,
+          updatedAt: typeof c.updatedAt === 'number' ? c.updatedAt : messages[messages.length - 1].ts
+        });
+      }
+    } else {
+      var history = cleanMessages(saved.history);
+      if (history.length) {
+        var firstUser = history.filter(function (m) { return m.role === 'user'; })[0];
+        out.push({
+          id: 'c' + history[0].ts.toString(36),
+          title: titleFrom(firstUser ? firstUser.text : 'Earlier chat'),
+          messages: history,
+          createdAt: history[0].ts,
+          updatedAt: history[history.length - 1].ts
+        });
+      }
+    }
+
+    out.sort(function (a, b) { return b.updatedAt - a.updatedAt; });
+    return out.slice(0, maxChats);
+  }
+
   /**
    * Migrate any older saved state to the current schema.
    * Preserves userName, assistantName, personality, safeMode, history.
@@ -51,11 +110,24 @@
         safeMode: true,
         setupComplete: false,
         history: [],
+        conversations: [],
+        activeId: null,
         engine: {
           mode: (config && config.ENGINE && config.ENGINE.defaultMode) || 'offline-lite',
           modelId: null
         }
       };
+    }
+
+    var conversations = migrateConversations(saved);
+    var activeId = null;
+    if (typeof saved.activeId === 'string') {
+      for (var c = 0; c < conversations.length; c++) {
+        if (conversations[c].id === saved.activeId) activeId = saved.activeId;
+      }
+    } else if (!Array.isArray(saved.conversations) && conversations.length) {
+      // Old single-chat save: keep showing that chat.
+      activeId = conversations[0].id;
     }
 
     var out = {
@@ -66,6 +138,8 @@
       safeMode: saved.safeMode === false ? false : true,
       setupComplete: saved.setupComplete === true,
       history: Array.isArray(saved.history) ? saved.history.slice() : [],
+      conversations: conversations,
+      activeId: activeId,
       engine: {
         mode: 'offline-lite',
         modelId: null
@@ -145,6 +219,7 @@
       } catch (err) { /* ignore */ }
     },
 
-    migrateState: migrateState
+    migrateState: migrateState,
+    titleFrom: titleFrom
   };
 })(typeof window !== 'undefined' ? window : global);
