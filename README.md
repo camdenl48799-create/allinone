@@ -24,6 +24,8 @@ Never commit API keys or model weights.
 ## Chat layout
 Modern AI chat design: a sidebar with your saved chats (grouped by day), a New chat button, a centered start screen with idea cards, replies written out word by word, Copy / Try again buttons, and a Stop button while a reply is being made. Chats are saved only in your browser.
 
+Model picker in the message box (like Claude's): **Offline Lite** is the built-in brain that runs today. ALLINONE's own models (ONE-1, ONE-2, ONE-3.x, ONE-4) show as "Coming soon" until they are actually released.
+
 ## Bob the Ball (mascot)
 Bob is ALLINONE's squishy red clay mascot. He lives in the header, the setup screen, chat avatars, and the browser tab icon.
 - Moods: idle, thinking, writing (turns into paper), math, happy, stop (stop sign), pause (pause sign)

@@ -77,7 +77,8 @@
     // --- ALLINONE roadmap models (not available yet) ---
     {
       id: 'one-1',
-      displayName: 'One-1',
+      displayName: 'ONE-1',
+      short: 'ALLINONE\'s first own model',
       family: 'ALLINONE',
       source: 'ALLINONE',
       sizeLabel: '—',
@@ -90,7 +91,8 @@
     },
     {
       id: 'one-2',
-      displayName: 'One-2',
+      displayName: 'ONE-2',
+      short: 'Second generation',
       family: 'ALLINONE',
       source: 'ALLINONE',
       sizeLabel: '—',
@@ -103,7 +105,8 @@
     },
     {
       id: 'one-3.x',
-      displayName: 'One-3.x',
+      displayName: 'ONE-3.x',
+      short: 'Future model family',
       family: 'ALLINONE',
       source: 'ALLINONE',
       sizeLabel: '—',
@@ -116,7 +119,8 @@
     },
     {
       id: 'one-4',
-      displayName: 'One-4',
+      displayName: 'ONE-4',
+      short: 'Future high-capability model',
       family: 'ALLINONE',
       source: 'ALLINONE',
       sizeLabel: '—',

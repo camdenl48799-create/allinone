@@ -323,6 +323,29 @@
     makeReply(prevUser.text);
   }
 
+  /* ---------- model picker ---------- */
+
+  // The built-in brain is the only model that runs today. ALLINONE's own
+  // ONE models are listed as "Coming soon" until they're actually released.
+  function setupModelPicker() {
+    var builtIn = (config.ENGINE && config.ENGINE.builtIn) ||
+      { id: 'offline-lite', name: 'Offline Lite', detail: 'Built in' };
+    var catalog = ALLINONE.engineCatalog ? ALLINONE.engineCatalog.list() : [];
+    var ours = catalog.filter(function (m) { return m.family === 'ALLINONE'; }).map(function (m) {
+      return { id: m.id, name: m.displayName, detail: m.short || m.description, available: false };
+    });
+
+    var main = [{ id: builtIn.id, name: builtIn.name, detail: builtIn.detail, available: true }]
+      .concat(ours.slice(0, 1));
+    var more = ours.slice(1);
+
+    ui.setModels(main, more, builtIn.id, function () {
+      state.engine.mode = 'offline-lite';
+      state.engine.modelId = null;
+      saveState();
+    });
+  }
+
   /* ---------- setup and settings ---------- */
 
   function openSetup() {
@@ -492,7 +515,9 @@
 
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
-      if (ui.els.settingsOverlay && !ui.els.settingsOverlay.hidden) {
+      if (ui.isModelMenuOpen()) {
+        ui.closeModelMenu(true);
+      } else if (ui.els.settingsOverlay && !ui.els.settingsOverlay.hidden) {
         ui.closeSettings();
       } else if (ui.isSidebarOpen()) {
         ui.closeSidebar();
@@ -513,6 +538,7 @@
 
     ui.setAssistantName(state.assistantName);
     ui.renderStarters(config.STARTERS, sendMessage);
+    setupModelPicker();
     ui.buildPersonalityOptions(config.PERSONALITIES, state.personality);
     ui.syncSettings(state);
     bindEvents();

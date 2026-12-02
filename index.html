@@ -81,17 +81,28 @@
       <form class="composer" id="composer" autocomplete="off" novalidate>
         <label for="input" class="sr-only">Message</label>
         <textarea id="input" name="message" rows="1" placeholder="Message your assistant…" maxlength="1200" enterkeyhint="send"></textarea>
-        <button class="send-btn" id="sendBtn" type="submit" aria-label="Send message" disabled>
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 19V5"></path>
-            <path d="m5 12 7-7 7 7"></path>
-          </svg>
-        </button>
-        <button class="send-btn stop-btn" id="stopBtn" type="button" aria-label="Stop reply" hidden>
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-            <rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"></rect>
-          </svg>
-        </button>
+
+        <div class="composer-bar">
+          <div class="model-picker" id="modelPicker">
+            <button class="model-btn" id="modelBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="modelMenu">
+              <span id="modelName">Offline Lite</span>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+            </button>
+            <div class="model-menu" id="modelMenu" role="menu" aria-label="Choose a model" hidden></div>
+          </div>
+
+          <button class="send-btn" id="sendBtn" type="submit" aria-label="Send message" disabled>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 19V5"></path>
+              <path d="m5 12 7-7 7 7"></path>
+            </svg>
+          </button>
+          <button class="send-btn stop-btn" id="stopBtn" type="button" aria-label="Stop reply" hidden>
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"></rect>
+            </svg>
+          </button>
+        </div>
       </form>
 
       <p class="disclaimer" id="disclaimer">Runs on your device and can make mistakes.</p>

@@ -33,6 +33,10 @@
     els.sendBtn = $('sendBtn');
     els.stopBtn = $('stopBtn');
     els.disclaimer = $('disclaimer');
+    els.modelPicker = $('modelPicker');
+    els.modelBtn = $('modelBtn');
+    els.modelName = $('modelName');
+    els.modelMenu = $('modelMenu');
     els.settingsBtn = $('settingsBtn');
 
     els.setupOverlay = $('setupOverlay');
@@ -575,6 +579,187 @@
     try { document.title = name + ' · ' + config.APP_NAME; } catch (e) {}
   }
 
+  /* ---------- model picker (in the message box) ---------- */
+
+  var models = { main: [], more: [] };
+  var selectedModel = null;
+  var onModelSelect = function () {};
+
+  function modelItem(m) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'model-item' + (m.available ? '' : ' soon');
+    b.setAttribute('role', 'menuitemradio');
+    b.setAttribute('aria-checked', m.id === selectedModel ? 'true' : 'false');
+    if (!m.available) b.setAttribute('aria-disabled', 'true');
+    b.innerHTML =
+      '<span class="mi-text">' +
+        '<span class="mi-name">' + escapeHtml(m.name) + '</span>' +
+        '<span class="mi-detail">' + escapeHtml(m.detail) + '</span>' +
+      '</span>' +
+      '<span class="mi-end">' +
+        (m.id === selectedModel
+          ? icon('check', 18)
+          : (!m.available ? '<span class="mi-badge">Coming soon</span>' : '')) +
+      '</span>';
+    b.addEventListener('click', function () { pickModel(m); });
+    return b;
+  }
+
+  function renderModelMenu() {
+    var menu = els.modelMenu;
+    if (!menu) return;
+    var moreWasOpen = !!menu.querySelector('.model-more.open');
+    menu.innerHTML = '';
+
+    var label = document.createElement('div');
+    label.className = 'mi-label';
+    label.textContent = 'Model';
+    label.setAttribute('aria-hidden', 'true');
+    menu.appendChild(label);
+
+    models.main.forEach(function (m) { menu.appendChild(modelItem(m)); });
+
+    if (!models.more.length) return;
+
+    var sep = document.createElement('div');
+    sep.className = 'mi-sep';
+    sep.setAttribute('role', 'separator');
+    menu.appendChild(sep);
+
+    var more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'model-more';
+    more.setAttribute('role', 'menuitem');
+    more.setAttribute('aria-expanded', 'false');
+    more.innerHTML = '<span>More models</span>' +
+      '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+
+    var group = document.createElement('div');
+    group.className = 'mi-group';
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', 'More models');
+    group.hidden = true;
+    models.more.forEach(function (m) { group.appendChild(modelItem(m)); });
+
+    function setMore(open) {
+      group.hidden = !open;
+      more.classList.toggle('open', open);
+      more.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+    more.addEventListener('click', function () {
+      var open = group.hidden;
+      setMore(open);
+      if (open) {
+        var first = group.querySelector('.model-item');
+        if (first) first.focus();
+      }
+    });
+    setMore(moreWasOpen);
+
+    menu.appendChild(more);
+    menu.appendChild(group);
+  }
+
+  function isModelMenuOpen() {
+    return !!(els.modelMenu && !els.modelMenu.hidden);
+  }
+
+  function menuButtons() {
+    if (!els.modelMenu) return [];
+    return Array.prototype.filter.call(els.modelMenu.querySelectorAll('button'), function (b) {
+      return b.offsetParent !== null;
+    });
+  }
+
+  function openModelMenu() {
+    if (!els.modelMenu || !els.modelBtn) return;
+    renderModelMenu();
+    els.modelMenu.hidden = false;
+    els.modelBtn.setAttribute('aria-expanded', 'true');
+    var checked = els.modelMenu.querySelector('[aria-checked="true"]') || menuButtons()[0];
+    if (checked) checked.focus();
+  }
+
+  function closeModelMenu(returnFocus) {
+    if (!isModelMenuOpen()) return;
+    els.modelMenu.hidden = true;
+    els.modelBtn.setAttribute('aria-expanded', 'false');
+    if (returnFocus) {
+      try { els.modelBtn.focus(); } catch (e) {}
+    }
+  }
+
+  function pickModel(m) {
+    if (!m.available) {
+      toast(m.name + ' is coming soon');
+      return;
+    }
+    selectedModel = m.id;
+    if (els.modelName) els.modelName.textContent = m.name;
+    closeModelMenu(true);
+    onModelSelect(m.id);
+  }
+
+  /** main: models shown first. more: models under "More models". */
+  function setModels(main, more, selectedId, onSelect) {
+    models.main = main || [];
+    models.more = more || [];
+    selectedModel = selectedId;
+    if (typeof onSelect === 'function') onModelSelect = onSelect;
+    var all = models.main.concat(models.more);
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].id === selectedId && els.modelName) els.modelName.textContent = all[i].name;
+    }
+    renderModelMenu();
+  }
+
+  function bindModelPicker() {
+    if (!els.modelBtn || !els.modelMenu) return;
+
+    els.modelBtn.addEventListener('click', function () {
+      if (isModelMenuOpen()) closeModelMenu(false); else openModelMenu();
+    });
+
+    els.modelBtn.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        openModelMenu();
+      }
+    });
+
+    els.modelMenu.addEventListener('keydown', function (e) {
+      var items = menuButtons();
+      var i = items.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        items[(i + 1) % items.length].focus();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        items[(i - 1 + items.length) % items.length].focus();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        items[0].focus();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        items[items.length - 1].focus();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeModelMenu(true);
+      } else if (e.key === 'Tab') {
+        closeModelMenu(false);
+      }
+    });
+
+    // Click anywhere else to close.
+    document.addEventListener('pointerdown', function (e) {
+      if (isModelMenuOpen() && els.modelPicker && !els.modelPicker.contains(e.target)) {
+        closeModelMenu(false);
+      }
+    });
+  }
+
   /* ---------- setup ---------- */
 
   function renderNameSuggestions(names, onPick) {
@@ -715,6 +900,7 @@
       cacheDom();
       renderBobs();
       bindLayout();
+      bindModelPicker();
       bob.startLooking();
     },
 
@@ -743,6 +929,9 @@
 
     setAssistantName: setAssistantName,
     renderStarters: renderStarters,
+    setModels: setModels,
+    closeModelMenu: closeModelMenu,
+    isModelMenuOpen: isModelMenuOpen,
     renderNameSuggestions: renderNameSuggestions,
     highlightSuggestion: highlightSuggestion,
 
