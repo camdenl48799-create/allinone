@@ -19,7 +19,12 @@
 
   var memory = {
     userName: '',
-    lastTopic: null
+    lastTopic: null,
+    // What Bob said last time in this chat: { chatId, intent, clarify, text }
+    last: null,
+    // Something Bob is waiting on (a riddle answer, "want another?"): { chatId, type, ... }
+    pending: null,
+    lastJoke: -1
   };
 
   function norm(s) {
@@ -27,7 +32,26 @@
       .toLowerCase()
       .replace(/[\u2018\u2019]/g, "'")
       .replace(/\s+/g, ' ')
+      // "heyyyyy" -> "heyy", "whatttt" -> "whatt" (letters only, so 1000 stays 1000)
+      .replace(/([a-z])\1{2,}/g, '$1$1')
       .trim();
+  }
+
+  // The message with punctuation and emoji removed: "what?!" -> "what"
+  function bare(text) {
+    return String(text).replace(/[^\p{L}\p{N}\s']/gu, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  function emojisIn(raw) {
+    return String(raw).match(/\p{Extended_Pictographic}/gu) || [];
+  }
+
+  // First sentence of a reply, for quoting it back.
+  function firstSentence(t) {
+    var line = String(t || '').replace(/\*\*|`/g, '').split('\n').filter(function (l) { return l.trim(); })[0] || '';
+    var m = line.match(/^.*?[.!?](?=\s|$)/);
+    var s = (m ? m[0] : line).trim();
+    return s.length > 120 ? s.slice(0, 117) + '\u2026' : s;
   }
 
   function pick(arr) {
@@ -245,11 +269,14 @@
     id: 'greeting',
     priority: 90,
     test: function (c) {
-      return /^(hi|hey|hello|yo|sup|what'?s up|good morning|good afternoon|good evening)\b/.test(c.text);
+      return /^(hi+|hey+a?|hello+|hiya|howdy|yo+|sup|wass?up|what'?s up|wsg|wsp|hola|greetings|good morning|good afternoon|good evening)\b/.test(c.text);
     },
     respond: function (c) {
       var who = c.userName ? ', ' + c.userName : '';
-      return { text: pick(['Hey' + who + '! How can I help?', 'Hi' + who + '! What are we working on?', 'Hello' + who + '! What can I do for you?']) };
+      return {
+        text: pick(['Hey' + who + '! How can I help?', 'Hi' + who + '! What are we working on?', 'Hello' + who + '! What can I do for you?']),
+        clarify: 'I was just saying hi! 👋 I\'m here to help. Ask me anything, or say **what can you do** to see my skills.'
+      };
     }
   });
 
@@ -303,15 +330,36 @@
       return /\bjoke\b/.test(c.text) || /\bmake me laugh\b/.test(c.text) || /\bsomething funny\b/.test(c.text);
     },
     respond: function () {
+      // Each joke knows how to explain itself, for when someone says "what?"
+      var JOKES = [
+        ['Why do programmers prefer dark mode?\nBecause light attracts bugs.',
+          'It\'s a pun! 🐛 Real bugs (insects) fly toward light, and in coding a "bug" is a mistake in the code. So programmers use dark mode to keep the bugs away.'],
+        ['I told my computer I needed a break.\nNow it won\'t stop sending me KitKat ads.',
+          'KitKat\'s famous slogan is "Have a break, have a KitKat." 🍫 So when the computer heard "break," it thought of KitKat.'],
+        ['Why did the developer go broke?\nBecause he used up all his cache.',
+          'It\'s a pun on "cash." 💸 A cache is where computers save data, and it sounds exactly like cash (money).'],
+        ['There are 10 types of people in the world: those who understand binary, and those who don\'t.',
+          'Binary is how computers count, using only 1s and 0s. 🤓 In binary, "10" means **two**, so there are 2 types of people, not ten.'],
+        ['Why don\'t scientists trust atoms?\nBecause they make up everything.',
+          'Atoms are the tiny pieces everything is made of, so they literally "make up" everything. ⚛️ But "make up" also means lying, so you can\'t trust them!'],
+        ['Why did the scarecrow win an award?\nBecause he was outstanding in his field.',
+          'He was literally standing out in a field (on a farm). 🌾 But "outstanding in your field" also means being really great at your job.'],
+        ['What do you call a fake noodle?\nAn impasta.',
+          '"Impasta" sounds like "impostor" (someone who\'s faking) mixed with "pasta." 🍝'],
+        ['Why can\'t a bicycle stand up by itself?\nBecause it\'s two tired.',
+          'A bike has **two tires**, and that sounds just like "too tired." 🚲'],
+        ['Why did the gamer bring a ladder?\nTo get to the next level.',
+          'Games have levels, and a ladder helps you climb up a level. 🪜'],
+        ['What do you call a sleeping dinosaur?\nA dino-snore.',
+          '"Dino-snore" sounds like "dinosaur," but with snoring, because it\'s asleep. 🦕💤']
+      ];
+      var i;
+      do { i = Math.floor(Math.random() * JOKES.length); } while (JOKES.length > 1 && i === memory.lastJoke);
+      memory.lastJoke = i;
       return {
-        text: pick([
-          'Why do programmers prefer dark mode?\nBecause light attracts bugs.',
-          'I told my computer I needed a break.\nNow it won\'t stop sending me KitKat ads.',
-          'Why did the developer go broke?\nBecause he used up all his cache.',
-          'There are 10 types of people in the world: those who understand binary, and those who don\'t.',
-          'Why don\'t scientists trust atoms?\nBecause they make up everything.',
-          'I would tell you a UDP joke, but you might not get it.'
-        ])
+        text: JOKES[i][0],
+        clarify: JOKES[i][1],
+        pending: { type: 'offer', intent: 'joke' }
       };
     }
   });
@@ -355,7 +403,12 @@
       var expr = extractExpression(c.raw);
       try {
         var result = calculate(expr);
-        return { text: '`' + expr.replace(/\s+/g, ' ').trim() + '` = **' + formatNumber(result) + '**' };
+        var shown = expr.replace(/\s+/g, ' ').trim();
+        return {
+          text: '`' + shown + '` = **' + formatNumber(result) + '**',
+          clarify: 'I solved the math problem you sent: **' + shown + '** works out to **' + formatNumber(result) + '**. 🧮\n\n' +
+            'I do the parts in brackets first, then × and ÷, then + and −.'
+        };
       } catch (err) {
         return { text: 'I couldn\'t work that one out. Try something like `(12 * 4) + 7` or `2^10`.' };
       }
@@ -446,26 +499,46 @@
     }
   });
 
+  var TRY_THESE = 'Try asking me for a **joke**, a **riddle**, some **math** like `12 * 4`, a **game idea**, or **Roblox tips**.';
+
+  // Pick a reply, but never the same one twice in a row.
+  var lastFallback = '';
+  function pickFresh(list) {
+    var options = list.filter(function (t) { return t !== lastFallback; });
+    lastFallback = pick(options.length ? options : list);
+    return lastFallback;
+  }
+
   registerIntent({
     id: 'fallback',
     priority: 0,
     test: function () { return true; },
     respond: function (c) {
-      if (/\?\s*$/.test(c.raw)) {
+      var words = c.bare ? c.bare.split(' ').length : 0;
+      var isQuestion = /\?\s*$/.test(c.raw) ||
+        /^(what|why|how|who|when|where|which|can|could|is|are|do|does|did|will|would|should)\b/.test(c.text);
+
+      if (isQuestion) {
         return {
-          text: pick([
-            'I don\'t have that in my local knowledge. I run entirely offline — I\'m a small rule-based assistant, not a large cloud language model. I can help with greetings, math, time, date, jokes, coding, game dev, Roblox, and creative ideas.\n\nTell me more and I\'ll see what I can do.',
-            'That\'s outside what my offline brain can handle, and I want to be honest about that. My knowledge is a small set of built-in rules that live entirely on your device.\n\nIf you rephrase it or give me context, I might be able to help.',
-            'I can\'t answer that one — my knowledge base doesn\'t cover it. What I *can* do is help you break the question down. What part are you stuck on?'
+          text: pickFresh([
+            'Good question, but I don\'t know that one yet. 🤔 I\'m a small brain that runs offline on your device, so my knowledge is limited.\n\n' + TRY_THESE,
+            'I wish I knew! That\'s outside what my offline brain covers right now, and I\'d rather be honest than make something up.\n\nIf you say it another way, I might get it. Or: ' + TRY_THESE.charAt(0).toLowerCase() + TRY_THESE.slice(1),
+            'Hmm, I can\'t answer that one. My knowledge is a small set of rules living on your device.\n\nWhat I *can* do is help you break the question into smaller parts. Which part are you stuck on?'
           ])
         };
       }
+
+      if (words > 0 && words <= 2) {
+        return {
+          text: 'Hmm, "' + c.raw.trim().slice(0, 40) + '"? I\'m not sure what you mean by that. Can you tell me a little more?\n\n' + TRY_THESE
+        };
+      }
+
       return {
-        text: pick([
-          'Got it — tell me more about that.',
-          'Interesting. Say a bit more and I\'ll see what I can do.',
-          'I\'m following. What else is going on with that?',
-          'Noted. What would you like to do about it?'
+        text: pickFresh([
+          'I\'m not totally sure how to help with that yet, since I\'m a small offline brain. 😅 Do you want **ideas**, an **explanation**, or just to **chat** about it?',
+          'Okay! I don\'t know a lot about that, but I\'m listening. What would you like me to do with it?',
+          'I might not fully get that one. Could you say it another way?\n\n' + TRY_THESE
         ])
       };
     }
@@ -475,24 +548,62 @@
     registerIntent: registerIntent,
     getIntents: function () { return intents.slice(); },
 
+    getIntent: function (id) {
+      for (var i = 0; i < intents.length; i++) {
+        if (intents[i].id === id) return intents[i];
+      }
+      return null;
+    },
+
     setUserName: function (name) { memory.userName = String(name || '').trim(); },
     getUserName: function () { return memory.userName; },
-    resetMemory: function () { memory.userName = ''; memory.lastTopic = null; },
+    resetMemory: function () {
+      memory.userName = '';
+      memory.lastTopic = null;
+      memory.last = null;
+      memory.pending = null;
+    },
 
+    /**
+     * ctx.history: earlier messages in this chat [{ role, text }], oldest first
+     * ctx.chatId:  which chat this is (so follow-ups don't leak between chats)
+     */
     respond: function (input, ctx) {
       ctx = ctx || {};
       var personality = ctx.personality || config.DEFAULT_PERSONALITY;
       var text = norm(input);
 
-      if (!text) return { text: 'Say something and I\'ll do my best.' };
+      if (!text && !emojisIn(input).length) return { text: 'Say something and I\'ll do my best.' };
       if (ctx.userName && !memory.userName) memory.userName = String(ctx.userName).trim();
+
+      var chatId = ctx.chatId || null;
+      var history = Array.isArray(ctx.history) ? ctx.history : [];
+      var lastAi = null;
+      for (var h = history.length - 1; h >= 0; h--) {
+        if (history[h] && history[h].role === 'ai') { lastAi = String(history[h].text); break; }
+      }
+
+      // Only use what Bob remembers if it's about this chat and his last message here.
+      var prev = memory.last && memory.last.chatId === chatId && lastAi !== null &&
+        memory.last.text.trim() === lastAi.trim() ? memory.last : null;
+      var pending = prev && memory.pending && memory.pending.chatId === chatId ? memory.pending : null;
+      memory.pending = null;
 
       var context = {
         raw: String(input),
         text: text,
+        bare: bare(text),
+        emojis: emojisIn(input),
         assistantName: ctx.assistantName || config.DEFAULT_ASSISTANT_NAME,
         personality: personality,
-        userName: ctx.userName || memory.userName || ''
+        userName: ctx.userName || memory.userName || '',
+        chatId: chatId,
+        history: history,
+        lastAi: lastAi,
+        prev: prev,
+        pending: pending,
+        firstSentence: firstSentence,
+        tryThese: TRY_THESE
       };
 
       for (var i = 0; i < intents.length; i++) {
@@ -516,6 +627,21 @@
         if (result.topic) memory.lastTopic = result.topic;
 
         if (!intent.noTransform) result.text = applyPersonality(result.text, personality);
+
+        if (result.pending) {
+          var p = {};
+          for (var k in result.pending) {
+            if (Object.prototype.hasOwnProperty.call(result.pending, k)) p[k] = result.pending[k];
+          }
+          p.chatId = chatId;
+          memory.pending = p;
+        }
+        memory.last = {
+          chatId: chatId,
+          intent: result.intentId || intent.id,
+          clarify: result.clarify || null,
+          text: result.text
+        };
         return result;
       }
 

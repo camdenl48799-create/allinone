@@ -223,12 +223,19 @@
       pendingReply = null;
       ui.hideTyping();
 
+      // Earlier messages in this chat, so Bob understands follow-ups like "what?" or "yes".
+      var history = activeMessages().slice(-12);
+      var lastMsg = history[history.length - 1];
+      if (lastMsg && lastMsg.role === 'user' && lastMsg.text === userText) history = history.slice(0, -1);
+
       var result;
       try {
         result = brain.respond(userText, {
           assistantName: state.assistantName,
           personality: state.personality,
-          userName: state.userName
+          userName: state.userName,
+          chatId: state.activeId,
+          history: history
         });
       } catch (err) {
         if (global.console) console.error('[ALLINONE] Brain error:', err);
