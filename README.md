@@ -21,6 +21,9 @@ npm run dist
 Output: release/ALLINONE-Setup-0.1.0.exe
 
 Never commit API keys or model weights.
+## Landing page
+`/welcome` is the ALLINONE landing page: a live Bob who watches your cursor, "One AI. Every project.", Bob's moods, features, privacy, what's next (Offline Lite → ONE-1 → launch), and a countdown to the March 27, 2027 launch. Works in dark and light mode, on phone and PC.
+
 ## ALLINONE's own AI only
 ALLINONE only uses its own AI. No AI models or services from other companies (no Llama, Qwen, Phi, ChatGPT, and so on).
 
