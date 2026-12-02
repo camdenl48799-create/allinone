@@ -22,7 +22,13 @@
       // 'offline-lite' | 'webgpu'
       defaultMode: 'offline-lite',
       // null means no model selected yet
-      defaultModelId: null
+      defaultModelId: null,
+      // The brain that ships inside ALLINONE today (js/brain.js).
+      builtIn: {
+        id: 'offline-lite',
+        name: 'Offline Lite',
+        detail: 'Built in. Instant answers, works with no internet'
+      }
     },
 
     SUGGESTED_NAMES: [

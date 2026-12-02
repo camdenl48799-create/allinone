@@ -85,3 +85,22 @@ describe('saved chats (sidebar)', () => {
     assert.ok(long.endsWith('…'));
   });
 });
+
+describe('model picker list', () => {
+  const { engineCatalog, config } = global.ALLINONE;
+
+  it('lists the built-in brain as the model that runs today', () => {
+    assert.equal(config.ENGINE.builtIn.id, 'offline-lite');
+    assert.ok(config.ENGINE.builtIn.name);
+    assert.ok(config.ENGINE.builtIn.detail);
+  });
+
+  it('names ALLINONE models ONE-1, ONE-2… and marks them not released', () => {
+    const ours = engineCatalog.list().filter((m) => m.family === 'ALLINONE');
+    assert.deepEqual(ours.map((m) => m.displayName), ['ONE-1', 'ONE-2', 'ONE-3.x', 'ONE-4']);
+    for (const m of ours) {
+      assert.equal(m.available, false);
+      assert.ok(m.short, m.id + ' needs a short description');
+    }
+  });
+});
