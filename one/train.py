@@ -6,7 +6,8 @@ Two stages:
   2. chat     — practice conversations so it answers like Bob
 
 Usage:
-  python one/train.py --size tiny            # both stages (about an hour on a free Colab GPU)
+  python one/train.py --size quick           # about 15 minutes on a free Colab GPU (smaller, less smart)
+  python one/train.py --size tiny            # about an hour (smarter)
   python one/train.py --size test --steps 200 --chat-steps 100   # quick check on any computer
   python one/train.py --resume               # keep going after a disconnect
 
@@ -143,7 +144,7 @@ def main():
     ap.add_argument("--skip-pretrain", action="store_true")
     args = ap.parse_args()
 
-    defaults = {"test": (300, 150), "tiny": (6000, 1200), "small": (9000, 1500)}
+    defaults = {"test": (300, 150), "quick": (1500, 500), "tiny": (6000, 1200), "small": (9000, 1500)}
     steps = args.steps or defaults[args.size][0]
     chat_steps = args.chat_steps or defaults[args.size][1]
 

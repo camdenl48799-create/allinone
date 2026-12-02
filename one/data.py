@@ -15,6 +15,7 @@ Makes, in one/data/:
 
 Usage:
   python one/data.py --wiki              # real training data (needs internet)
+  python one/data.py --wiki --quick      # smaller, for the 15-minute version
   python one/data.py --text-dir docs     # small local test
 """
 
@@ -138,7 +139,13 @@ def main():
     ap.add_argument("--qa", type=int, default=40000, help="max question/answer pairs from articles")
     ap.add_argument("--chat-repeat", type=int, default=3, help="how many times to repeat Bob's chats")
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--quick", action="store_true", help="smaller and faster: fewer articles, smaller vocab (for --size quick)")
     args = ap.parse_args()
+    if args.quick:
+        args.wiki_limit = args.wiki_limit or 40000
+        args.vocab = min(args.vocab, 4096)
+        args.context = min(args.context, 256)
+        args.qa = min(args.qa, 15000)
     random.seed(args.seed)
     os.makedirs(DATA, exist_ok=True)
 

@@ -27,9 +27,10 @@ class Config:
         return asdict(self)
 
 
-# Sizes. "tiny" trains in about an hour on a free Colab GPU.
+# Sizes. "quick" trains in about 15 minutes on a free Colab GPU, "tiny" in about an hour.
 PRESETS = {
     "test":  dict(context=128, n_layer=2, n_head=2, d_model=64),
+    "quick": dict(context=256, n_layer=4, n_head=4, d_model=256),
     "tiny":  dict(context=512, n_layer=6, n_head=6, d_model=384),
     "small": dict(context=512, n_layer=8, n_head=8, d_model=512),
 }
