@@ -21,6 +21,22 @@ npm run dist
 Output: release/ALLINONE-Setup-0.1.0.exe
 
 Never commit API keys or model weights.
+## On-device AI (real AI brain, no API keys)
+Pick an AI model in the model picker (in the message box) to give the assistant a real AI brain:
+
+- **Qwen2.5 0.5B** (~278 MB): fastest, best for phones
+- **Llama 3.2 1B** (~712 MB): smarter, good for most computers
+- More under "More models": Qwen2.5 1.5B, Llama 3.2 3B, Phi-3.5 Mini
+
+How it works: the model downloads **once**, only after you confirm, and is saved in your browser. It then runs on your device's GPU through [WebLLM](https://github.com/mlc-ai/web-llm) (WebGPU), in a background worker (`js/llm-worker.js`). Your chats never leave the device, and there are no servers or API keys.
+
+- Needs a browser with WebGPU: Chrome or Edge on a computer, or a newer iPhone/iPad. Otherwise the assistant keeps using **Offline Lite**.
+- Math, time and date, dice, games and name memory are still answered by the built-in brain, because it's exact.
+- Safe mode checks your messages before they reach the AI, and checks the AI's replies too.
+- Remove a downloaded model in **Settings → On-device AI**.
+- Code: `js/ai-engine.js` (engine, download, streaming, system prompt), `js/llm-worker.js` (worker).
+- ONE-1 and later ALLINONE models stay "Coming soon" until they're actually released. The downloadable models are always shown under their real names.
+
 ## Chat layout
 Modern AI chat design: a sidebar with your saved chats (grouped by day), a New chat button, a centered start screen with idea cards, replies written out word by word, Copy / Try again buttons, and a Stop button while a reply is being made. Chats are saved only in your browser.
 

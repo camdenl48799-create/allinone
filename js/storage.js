@@ -142,12 +142,18 @@
       activeId: activeId,
       engine: {
         mode: 'offline-lite',
-        modelId: null
+        modelId: null,
+        downloaded: []
       }
     };
 
     // Preserve any already-valid engine settings from a newer record
     if (saved.engine && typeof saved.engine === 'object') {
+      if (Array.isArray(saved.engine.downloaded)) {
+        out.engine.downloaded = saved.engine.downloaded.filter(function (id) {
+          return typeof id === 'string' && (!ALLINONE.engineCatalog || ALLINONE.engineCatalog.isSelectable(id));
+        });
+      }
       if (saved.engine.mode === 'webgpu' || saved.engine.mode === 'offline-lite') {
         out.engine.mode = saved.engine.mode;
       }

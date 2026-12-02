@@ -37,6 +37,23 @@
     els.modelBtn = $('modelBtn');
     els.modelName = $('modelName');
     els.modelMenu = $('modelMenu');
+    els.statusText = $('statusText');
+    els.liveDot = $('liveDot');
+    els.aiProgress = $('aiProgress');
+    els.aiProgressText = $('aiProgressText');
+    els.aiProgressPct = $('aiProgressPct');
+    els.aiProgressBar = $('aiProgressBar');
+    els.aiProgressFill = $('aiProgressFill');
+    els.aiProgressNote = $('aiProgressNote');
+    els.downloadOverlay = $('downloadOverlay');
+    els.downloadTitle = $('downloadTitle');
+    els.downloadSize = $('downloadSize');
+    els.downloadTip = $('downloadTip');
+    els.downloadCancel = $('downloadCancel');
+    els.downloadConfirm = $('downloadConfirm');
+    els.aiSettings = $('aiSettings');
+    els.aiSettingsText = $('aiSettingsText');
+    els.aiRemoveBtn = $('aiRemoveBtn');
     els.settingsBtn = $('settingsBtn');
 
     els.setupOverlay = $('setupOverlay');
@@ -193,7 +210,7 @@
         '<div class="empty-bob" id="heroBob">' + bob.svg({ size: 84, look: true }) + '</div>' +
         '<h2 class="empty-title">What can I help with?</h2>' +
         '<p class="empty-sub">I\'m <strong id="emptyName">' + escapeHtml(assistantName) + '</strong>. ' +
-          'I run right on your device: no accounts, no internet, no API keys.</p>' +
+          'I run right on your device: no accounts, no API keys, and your chats stay private.</p>' +
       '</section>';
     setEmpty(true);
   }
@@ -600,7 +617,7 @@
       '<span class="mi-end">' +
         (m.id === selectedModel
           ? icon('check', 18)
-          : (!m.available ? '<span class="mi-badge">Coming soon</span>' : '')) +
+          : (m.badge ? '<span class="mi-badge mi-' + escapeHtml(m.badgeKind || 'soon') + '">' + escapeHtml(m.badge) + '</span>' : '')) +
       '</span>';
     b.addEventListener('click', function () { pickModel(m); });
     return b;
@@ -612,13 +629,24 @@
     var moreWasOpen = !!menu.querySelector('.model-more.open');
     menu.innerHTML = '';
 
-    var label = document.createElement('div');
-    label.className = 'mi-label';
-    label.textContent = 'Model';
-    label.setAttribute('aria-hidden', 'true');
-    menu.appendChild(label);
+    // Each model can have a group heading ("Built in", "AI models"…).
+    function addItems(parent, list) {
+      var lastGroup = null;
+      list.forEach(function (m) {
+        var g = m.group || (parent === menu && lastGroup === null ? 'Model' : null);
+        if (g && g !== lastGroup) {
+          var label = document.createElement('div');
+          label.className = 'mi-label';
+          label.textContent = g;
+          label.setAttribute('aria-hidden', 'true');
+          parent.appendChild(label);
+          lastGroup = g;
+        }
+        parent.appendChild(modelItem(m));
+      });
+    }
 
-    models.main.forEach(function (m) { menu.appendChild(modelItem(m)); });
+    addItems(menu, models.main);
 
     if (!models.more.length) return;
 
@@ -640,7 +668,7 @@
     group.setAttribute('role', 'group');
     group.setAttribute('aria-label', 'More models');
     group.hidden = true;
-    models.more.forEach(function (m) { group.appendChild(modelItem(m)); });
+    addItems(group, models.more);
 
     function setMore(open) {
       group.hidden = !open;
@@ -692,13 +720,21 @@
 
   function pickModel(m) {
     if (!m.available) {
-      toast(m.name + ' is coming soon');
+      toast(m.note || (m.name + ' is coming soon'), 3500);
       return;
     }
-    selectedModel = m.id;
-    if (els.modelName) els.modelName.textContent = m.name;
     closeModelMenu(true);
-    onModelSelect(m.id);
+    onModelSelect(m.id, m);
+  }
+
+  /** Show a model as the chosen one (the app decides when). */
+  function selectModel(id) {
+    selectedModel = id;
+    var all = models.main.concat(models.more);
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].id === id && els.modelName) els.modelName.textContent = all[i].name;
+    }
+    renderModelMenu();
   }
 
   /** main: models shown first. more: models under "More models". */
@@ -758,6 +794,133 @@
         closeModelMenu(false);
       }
     });
+  }
+
+  /* ---------- on-device AI: status, download prompt, progress ---------- */
+
+  function setStatus(text, kind) {
+    if (els.statusText) els.statusText.textContent = text;
+    if (els.liveDot) els.liveDot.className = 'live-dot ' + (kind || 'ok');
+  }
+
+  var downloadHandler = null;
+
+  function isDownloadOpen() {
+    return !!(els.downloadOverlay && !els.downloadOverlay.hidden);
+  }
+
+  function confirmDownload(model, onConfirm) {
+    if (!els.downloadOverlay) { onConfirm(); return; }
+    downloadHandler = onConfirm;
+    var phone = global.matchMedia && global.matchMedia('(pointer: coarse)').matches;
+    els.downloadTitle.textContent = 'Download ' + model.displayName + '?';
+    els.downloadSize.textContent = String(model.sizeLabel || '').replace('~', '');
+    els.downloadTip.textContent = phone && !model.phoneFriendly
+      ? 'Heads up: this one is big for a phone. Qwen2.5 0.5B is the best pick for phones. Use Wi-Fi if you can.'
+      : 'Use Wi-Fi if you can. Works best in Chrome or Edge on a computer, or on a newer iPhone or iPad.';
+    els.downloadOverlay.hidden = false;
+  }
+
+  function closeDownload() {
+    downloadHandler = null;
+    if (els.downloadOverlay) els.downloadOverlay.hidden = true;
+  }
+
+  function showAiProgress(name, p, isDownload) {
+    if (!els.aiProgress) return;
+    var pct = Math.round((p || 0) * 100);
+    els.aiProgress.hidden = false;
+    els.aiProgressText.textContent = (isDownload ? 'Downloading ' : 'Starting ') + name + '\u2026';
+    els.aiProgressPct.textContent = pct + '%';
+    els.aiProgressFill.style.width = pct + '%';
+    els.aiProgressBar.setAttribute('aria-valuenow', String(pct));
+    els.aiProgressNote.textContent = isDownload
+      ? 'One-time download. You can keep chatting with Offline Lite while you wait.'
+      : 'Loading the saved model into memory\u2026';
+  }
+
+  function hideAiProgress() {
+    if (els.aiProgress) els.aiProgress.hidden = true;
+  }
+
+  function syncAiSettings(names) {
+    if (!els.aiSettings) return;
+    els.aiSettings.hidden = !names.length;
+    if (els.aiSettingsText) els.aiSettingsText.textContent = names.length ? 'Saved on this device: ' + names.join(', ') : '';
+  }
+
+  /**
+   * A reply that fills in as the AI writes it.
+   * update(textSoFar) while writing, then done(finalText), or abandon().
+   */
+  function liveMessage() {
+    removeEmpty();
+    var wrap = buildAiMessage();
+    wrap.classList.add('streaming');
+    var content = wrap.querySelector('.content');
+    els.chat.appendChild(wrap);
+    els.chat.setAttribute('aria-busy', 'true');
+    scrollToBottom();
+
+    var latest = '';
+    var queued = false;
+    var closed = false;
+
+    function paint() {
+      queued = false;
+      if (closed) return;
+      var stick = nearBottom();
+      content.innerHTML = formatText(latest);
+      var cursor = document.createElement('span');
+      cursor.className = 'cursor';
+      lastChildDeep(content).appendChild(cursor);
+      if (stick) scrollToBottom();
+    }
+
+    return {
+      update: function (text) {
+        latest = text;
+        if (!queued) {
+          queued = true;
+          (global.requestAnimationFrame || setTimeout)(paint, 16);
+        }
+      },
+      done: function (finalText) {
+        if (closed) return;
+        closed = true;
+        var stick = nearBottom();
+        els.chat.removeAttribute('aria-busy');
+        wrap.classList.remove('streaming');
+        if (!String(finalText || '').trim()) {
+          if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+        } else {
+          content.innerHTML = formatText(finalText);
+          addActions(wrap, finalText);
+        }
+        refreshRetry();
+        if (stick) scrollToBottom();
+      },
+      abandon: function () {
+        closed = true;
+        if (els.chat) els.chat.removeAttribute('aria-busy');
+      }
+    };
+  }
+
+  function bindAi() {
+    if (els.downloadCancel) els.downloadCancel.addEventListener('click', closeDownload);
+    if (els.downloadConfirm) {
+      els.downloadConfirm.addEventListener('click', function () {
+        var fn = downloadHandler;
+        closeDownload();
+        if (fn) fn();
+      });
+    }
+    if (els.downloadOverlay) {
+      els.downloadOverlay.addEventListener('click', function (e) {
+        if (e.target === els.downloadOverlay) closeDownload();
+      });
+    }
   }
 
   /* ---------- setup ---------- */
@@ -901,6 +1064,7 @@
       renderBobs();
       bindLayout();
       bindModelPicker();
+      bindAi();
       bob.startLooking();
     },
 
@@ -930,6 +1094,15 @@
     setAssistantName: setAssistantName,
     renderStarters: renderStarters,
     setModels: setModels,
+    selectModel: selectModel,
+    setStatus: setStatus,
+    confirmDownload: confirmDownload,
+    closeDownload: closeDownload,
+    isDownloadOpen: isDownloadOpen,
+    showAiProgress: showAiProgress,
+    hideAiProgress: hideAiProgress,
+    syncAiSettings: syncAiSettings,
+    liveMessage: liveMessage,
     closeModelMenu: closeModelMenu,
     isModelMenuOpen: isModelMenuOpen,
     renderNameSuggestions: renderNameSuggestions,

@@ -642,6 +642,7 @@
           clarify: result.clarify || null,
           text: result.text
         };
+        result.intent = memory.last.intent;
         return result;
       }
 

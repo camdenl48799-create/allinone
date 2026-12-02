@@ -19,7 +19,8 @@
     activeId: null,      // null = a fresh, empty chat
     engine: {
       mode: (config.ENGINE && config.ENGINE.defaultMode) || 'offline-lite',
-      modelId: null
+      modelId: null,
+      downloaded: []     // AI models saved on this device
     }
   };
 
@@ -160,6 +161,8 @@
     if (migrated.engine && typeof migrated.engine === 'object') {
       state.engine.mode = migrated.engine.mode === 'webgpu' ? 'webgpu' : 'offline-lite';
       state.engine.modelId = typeof migrated.engine.modelId === 'string' ? migrated.engine.modelId : null;
+      state.engine.downloaded = Array.isArray(migrated.engine.downloaded) ? migrated.engine.downloaded.slice() : [];
+      if (state.engine.mode === 'webgpu' && !state.engine.modelId) state.engine.mode = 'offline-lite';
     }
 
     brain.setUserName(state.userName);
@@ -179,7 +182,8 @@
       history: activeMessages().slice(-config.MAX_HISTORY),
       engine: {
         mode: state.engine.mode,
-        modelId: state.engine.modelId
+        modelId: state.engine.modelId,
+        downloaded: state.engine.downloaded
       }
     });
   }
@@ -213,44 +217,165 @@
   }
 
   // Bob "thinks" for a moment, then writes the reply out word by word.
+  // Earlier messages in this chat, so follow-ups like "what?" or "yes" make sense.
+  function recentHistory(userText) {
+    var history = activeMessages().slice(-12);
+    var lastMsg = history[history.length - 1];
+    if (lastMsg && lastMsg.role === 'user' && lastMsg.text === userText) history = history.slice(0, -1);
+    return history;
+  }
+
+  function brainReply(userText, history) {
+    try {
+      return brain.respond(userText, {
+        assistantName: state.assistantName,
+        personality: state.personality,
+        userName: state.userName,
+        chatId: state.activeId,
+        history: history
+      });
+    } catch (err) {
+      if (global.console) console.error('[ALLINONE] Brain error:', err);
+      return { text: 'Something went wrong on my end. Try that again?' };
+    }
+  }
+
+  function finishReply(finalText, stopped) {
+    if (finalText.trim()) pushMessage('ai', finalText);
+    setBusy(false);
+    ui.bobReact(stopped ? 'stop' : 'happy', stopped ? 2200 : 1500);
+  }
+
+  // Write a ready-made reply out word by word.
+  function deliver(result) {
+    applyAction(result.action);
+    streaming = ui.streamMessage(result.text, function (finalText, stopped) {
+      streaming = null;
+      finishReply(finalText, stopped);
+    });
+  }
+
+  // Even with the AI on, exact things (math, time, dice, games, names)
+  // are answered by the built-in brain, which never gets them wrong.
+  var TOOL_INTENTS = {
+    'math': 1, 'math.percent': 1, 'math.sqrt': 1, 'time': 1, 'date': 1,
+    'smalltalk.coin': 1, 'smalltalk.dice': 1, 'smalltalk.random': 1, 'smalltalk.rps': 1,
+    'smalltalk.riddle': 1, 'smalltalk.pending': 1,
+    'smalltalk.myname': 1, 'smalltalk.whoami': 1, 'smalltalk.rename': 1
+  };
+
+  function aiActive() {
+    return state.engine.mode === 'webgpu' && ALLINONE.ai && ALLINONE.ai.isReady();
+  }
+
   function makeReply(userText) {
     setBusy(true);
     ui.showTyping(bob.moodFor(userText));
+    var history = recentHistory(userText);
+
+    if (aiActive()) {
+      var tool = brainReply(userText, history);
+      if (tool && TOOL_INTENTS[tool.intent]) {
+        pendingReply = setTimeout(function () {
+          pendingReply = null;
+          ui.hideTyping();
+          deliver(tool);
+        }, 300);
+        return;
+      }
+      aiReply(userText, history);
+      return;
+    }
 
     var delay = 380 + Math.min(900, userText.length * 14);
-
     pendingReply = setTimeout(function () {
       pendingReply = null;
       ui.hideTyping();
-
-      // Earlier messages in this chat, so Bob understands follow-ups like "what?" or "yes".
-      var history = activeMessages().slice(-12);
-      var lastMsg = history[history.length - 1];
-      if (lastMsg && lastMsg.role === 'user' && lastMsg.text === userText) history = history.slice(0, -1);
-
-      var result;
-      try {
-        result = brain.respond(userText, {
-          assistantName: state.assistantName,
-          personality: state.personality,
-          userName: state.userName,
-          chatId: state.activeId,
-          history: history
-        });
-      } catch (err) {
-        if (global.console) console.error('[ALLINONE] Brain error:', err);
-        result = { text: 'Something went wrong on my end. Try that again?' };
-      }
-
-      applyAction(result.action);
-
-      streaming = ui.streamMessage(result.text, function (finalText, stopped) {
-        streaming = null;
-        if (finalText.trim()) pushMessage('ai', finalText);
-        setBusy(false);
-        ui.bobReact(stopped ? 'stop' : 'happy', stopped ? 2200 : 1500);
-      });
+      deliver(brainReply(userText, history));
     }, delay);
+  }
+
+  /* ---------- replies from the on-device AI model ---------- */
+
+  var aiRun = null;  // { live, text, stopped, abandoned, blocked }
+
+  var SAFE_REFUSAL = 'Sorry, I can\'t help with that one. Let\'s talk about something else! 😊';
+
+  function personalityText() {
+    for (var i = 0; i < config.PERSONALITIES.length; i++) {
+      var p = config.PERSONALITIES[i];
+      if (p.id === state.personality) return p.label + ' — ' + p.hint;
+    }
+    return 'Friendly — warm and encouraging';
+  }
+
+  function aiReply(userText, history) {
+    var run = { live: null, text: '', stopped: false, abandoned: false, blocked: false };
+    aiRun = run;
+    var model = ALLINONE.engineCatalog.get(state.engine.modelId);
+
+    var messages = ALLINONE.ai.buildMessages({
+      assistantName: state.assistantName,
+      modelName: model ? model.displayName : 'an open model',
+      personality: personalityText(),
+      userName: state.userName,
+      safeMode: state.safeMode,
+      history: history,
+      userText: userText,
+      today: new Date().toLocaleDateString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
+    });
+
+    function ensureLive() {
+      if (!run.live) {
+        ui.hideTyping();
+        ui.setBobMood('writing');
+        run.live = ui.liveMessage();
+      }
+    }
+
+    ALLINONE.ai.chat(messages, function (text) {
+      if (run.abandoned || run.blocked) return;
+      if (run.stopped && !run.live) {
+        // Stop was pressed before any words appeared: show nothing.
+        ALLINONE.ai.stop();
+        return;
+      }
+      if (state.safeMode && !safety.checkOutput(text).ok) {
+        run.blocked = true;
+        ALLINONE.ai.stop();
+        return;
+      }
+      run.text = text;
+      ensureLive();
+      run.live.update(text);
+    }).then(function (res) {
+      if (run.abandoned) return;
+      aiRun = null;
+      if (run.stopped && !run.live) {
+        ui.hideTyping();
+        setBusy(false);
+        ui.addMessage('system', 'Stopped. Send another message whenever you\'re ready.');
+        ui.bobReact('stop', 2200);
+        return;
+      }
+      ensureLive();
+      var finalText = run.blocked ? SAFE_REFUSAL : (res.text || run.text);
+      if (!finalText.trim() && !run.stopped) finalText = 'Hmm, I couldn\'t think of an answer to that. Can you ask it another way?';
+      ui.setBobMood('idle');
+      run.live.done(finalText);
+      finishReply(finalText, run.stopped && !run.blocked);
+    }).catch(function (err) {
+      if (run.abandoned) return;
+      aiRun = null;
+      if (global.console) console.error('[ALLINONE] AI reply failed:', err);
+      ui.hideTyping();
+      if (run.live) {
+        run.live.done(run.text);
+        if (run.text.trim()) pushMessage('ai', run.text);
+      }
+      ui.addMessage('system', 'The AI model had a problem, so Offline Lite answered this one.');
+      deliver(brainReply(userText, history));
+    });
   }
 
   function sendMessage(rawText) {
@@ -303,6 +428,23 @@
       } else {
         streaming.stop();  // its finish callback saves the partial reply
       }
+      return;
+    }
+
+    if (aiRun) {
+      if (quiet) {
+        // Switching chats: drop this reply entirely.
+        aiRun.abandoned = true;
+        if (aiRun.live) aiRun.live.abandon();
+        aiRun = null;
+        ALLINONE.ai.stop();
+        ui.hideTyping();
+        setBusy(false);
+      } else {
+        // The words so far are kept; the AI's finish handler saves them.
+        aiRun.stopped = true;
+        ALLINONE.ai.stop();
+      }
     }
   }
 
@@ -334,22 +476,205 @@
 
   // The built-in brain is the only model that runs today. ALLINONE's own
   // ONE models are listed as "Coming soon" until they're actually released.
-  function setupModelPicker() {
-    var builtIn = (config.ENGINE && config.ENGINE.builtIn) ||
-      { id: 'offline-lite', name: 'Offline Lite', detail: 'Built in' };
+  var BUILT_IN = (config.ENGINE && config.ENGINE.builtIn) ||
+    { id: 'offline-lite', name: 'Offline Lite', detail: 'Built in' };
+  var aiSupport = { ok: false, f16: false, reason: 'checking' };
+
+  function catalogModel(id) {
+    return ALLINONE.engineCatalog ? ALLINONE.engineCatalog.get(id) : null;
+  }
+
+  function isDownloadedId(id) {
+    return state.engine.downloaded.indexOf(id) !== -1;
+  }
+
+  function selectedModelId() {
+    return state.engine.mode === 'webgpu' && state.engine.modelId ? state.engine.modelId : BUILT_IN.id;
+  }
+
+  function modelLists() {
     var catalog = ALLINONE.engineCatalog ? ALLINONE.engineCatalog.list() : [];
-    var ours = catalog.filter(function (m) { return m.family === 'ALLINONE'; }).map(function (m) {
-      return { id: m.id, name: m.displayName, detail: m.short || m.description, available: false };
+
+    var aiModels = catalog.filter(function (m) { return m.available && m.source === 'WebLLM'; }).map(function (m) {
+      var item = { id: m.id, name: m.displayName, detail: m.short || m.description, recommended: m.recommended };
+      if (aiSupport.reason === 'checking') {
+        item.available = false;
+        item.badge = 'Checking…';
+        item.badgeKind = 'size';
+        item.note = 'Checking if this device can run on-device AI…';
+      } else if (!aiSupport.ok) {
+        item.available = false;
+        item.badge = 'Needs WebGPU';
+        item.badgeKind = 'warn';
+        item.note = 'This browser can\'t run on-device AI yet. Try Chrome or Edge on a computer, or a newer iPhone or iPad.';
+      } else {
+        item.available = true;
+        item.badge = isDownloadedId(m.id) ? 'Downloaded' : String(m.sizeLabel || '').replace('~', '');
+        item.badgeKind = isDownloadedId(m.id) ? 'ok' : 'size';
+      }
+      return item;
     });
 
-    var main = [{ id: builtIn.id, name: builtIn.name, detail: builtIn.detail, available: true }]
-      .concat(ours.slice(0, 1));
-    var more = ours.slice(1);
+    var ours = catalog.filter(function (m) { return m.family === 'ALLINONE'; }).map(function (m) {
+      return {
+        id: m.id, name: m.displayName, detail: m.short || m.description,
+        available: false, badge: 'Coming soon', badgeKind: 'soon', note: m.displayName + ' is coming soon'
+      };
+    });
 
-    ui.setModels(main, more, builtIn.id, function () {
-      state.engine.mode = 'offline-lite';
-      state.engine.modelId = null;
+    function group(list, label) {
+      return list.map(function (item) { item.group = label; return item; });
+    }
+
+    // On phones, list the phone-friendly model first.
+    var phone = global.matchMedia && global.matchMedia('(pointer: coarse)').matches;
+    var recommended = aiModels.filter(function (m) { return m.recommended; });
+    if (phone) {
+      recommended.sort(function (a, b) {
+        return (catalogModel(b.id).phoneFriendly ? 1 : 0) - (catalogModel(a.id).phoneFriendly ? 1 : 0);
+      });
+    }
+
+    var main = group([{ id: BUILT_IN.id, name: BUILT_IN.name, detail: BUILT_IN.detail, available: true }], 'Built in')
+      .concat(group(recommended, 'AI models · download once'))
+      .concat(group(ours.slice(0, 1), 'ALLINONE models'));
+    var more = group(aiModels.filter(function (m) { return !m.recommended; }), 'More AI models')
+      .concat(group(ours.slice(1), 'ALLINONE models'));
+
+    return { main: main, more: more };
+  }
+
+  function refreshPicker() {
+    var lists = modelLists();
+    ui.setModels(lists.main, lists.more, selectedModelId(), onModelPick);
+  }
+
+  function updateStatus() {
+    var st = ALLINONE.ai ? ALLINONE.ai.status() : { status: 'off' };
+    var model = catalogModel(state.engine.modelId);
+    if (state.engine.mode === 'webgpu' && model && st.status === 'loading' && st.modelId === model.id) {
+      ui.setStatus((isDownloadedId(model.id) ? 'Starting ' : 'Downloading ') + model.displayName + '… ' + Math.round(st.progress * 100) + '%', 'busy');
+    } else if (state.engine.mode === 'webgpu' && model && st.status === 'ready') {
+      ui.setStatus(model.displayName + ' · on your device', 'ok');
+    } else {
+      ui.setStatus('Offline Lite · on your device', 'ok');
+    }
+  }
+
+  function useOfflineLite(quiet) {
+    state.engine.mode = 'offline-lite';
+    state.engine.modelId = null;
+    saveState();
+    ui.selectModel(BUILT_IN.id);
+    ui.hideAiProgress();
+    if (ALLINONE.ai) ALLINONE.ai.unload();
+    updateStatus();
+    if (!quiet) ui.toast('Switched to Offline Lite');
+  }
+
+  function startModel(id, isDownload) {
+    var model = catalogModel(id);
+    if (!model || !ALLINONE.ai) return;
+
+    state.engine.mode = 'webgpu';
+    state.engine.modelId = id;
+    saveState();
+    ui.selectModel(id);
+    ui.showAiProgress(model.displayName, 0, isDownload);
+    updateStatus();
+
+    ALLINONE.ai.load(id, function (p) {
+      ui.showAiProgress(model.displayName, p, isDownload);
+    }).then(function (st) {
+      if (!st || st.modelId !== id || st.status !== 'ready') return;  // another model was picked meanwhile
+      if (!isDownloadedId(id)) state.engine.downloaded.push(id);
       saveState();
+      ui.hideAiProgress();
+      updateStatus();
+      refreshPicker();
+      ui.toast(model.displayName + ' is ready! Ask me anything. 🎉', 3000);
+      ui.bobReact('happy', 1500);
+    }).catch(function (err) {
+      if (ALLINONE.ai.status().modelId !== id) return;
+      if (global.console) console.error('[ALLINONE] AI model failed to load:', err);
+      ui.hideAiProgress();
+      useOfflineLite(true);
+      ui.toast(ALLINONE.ai.friendlyError(err) + ' Using Offline Lite.', 4500);
+    });
+  }
+
+  function onModelPick(id) {
+    if (id === BUILT_IN.id) {
+      if (state.engine.mode !== 'offline-lite') useOfflineLite(false);
+      return;
+    }
+    var model = catalogModel(id);
+    if (!model || !model.available) return;
+
+    var st = ALLINONE.ai.status();
+    if (st.modelId === id && (st.status === 'loading' || st.status === 'ready')) {
+      ui.toast(st.status === 'ready' ? model.displayName + ' is already on.' : model.displayName + ' is still loading…');
+      return;
+    }
+
+    if (isDownloadedId(id)) {
+      startModel(id, false);
+      return;
+    }
+
+    ui.confirmDownload(model, function () { startModel(id, true); });
+  }
+
+  // On startup: check if this device can run AI, and restart a model that's already saved.
+  function setupModelPicker() {
+    refreshPicker();
+    updateStatus();
+    if (!ALLINONE.ai) return;
+
+    ALLINONE.ai.onChange(updateStatus);
+
+    ALLINONE.ai.checkSupport().then(function (support) {
+      aiSupport = support;
+      refreshPicker();
+
+      if (state.engine.mode !== 'webgpu' || !state.engine.modelId) return;
+      var id = state.engine.modelId;
+
+      if (!support.ok) {
+        useOfflineLite(true);
+        return;
+      }
+
+      ALLINONE.ai.isDownloaded(id).then(function (saved) {
+        if (state.engine.modelId !== id) return;
+        if (saved) {
+          startModel(id, false);
+        } else {
+          state.engine.downloaded = state.engine.downloaded.filter(function (d) { return d !== id; });
+          useOfflineLite(true);
+          refreshPicker();
+          var model = catalogModel(id);
+          ui.toast((model ? model.displayName : 'Your AI model') + ' isn\'t saved on this device anymore. Pick it again to download it.', 4500);
+        }
+      });
+    });
+  }
+
+  function removeDownloads() {
+    if (!state.engine.downloaded.length || !ALLINONE.ai) return;
+    var ok = false;
+    try { ok = global.confirm('Remove the downloaded AI model from this device? You can download it again later.'); }
+    catch (e) { ok = true; }
+    if (!ok) return;
+
+    var ids = state.engine.downloaded.slice();
+    useOfflineLite(true);
+    state.engine.downloaded = [];
+    saveState();
+    refreshPicker();
+    ui.syncAiSettings([]);
+    Promise.all(ids.map(function (id) { return ALLINONE.ai.remove(id).catch(function () {}); })).then(function () {
+      ui.toast('AI download removed');
     });
   }
 
@@ -456,6 +781,10 @@
       ui.els.settingsBtn.addEventListener('click', function () {
         ui.closeSidebar();
         ui.openSettings(state);
+        ui.syncAiSettings(state.engine.downloaded.map(function (id) {
+          var m = catalogModel(id);
+          return m ? m.displayName : id;
+        }));
       });
     }
     if (ui.els.settingsClose) {
@@ -518,12 +847,15 @@
     }
 
     if (ui.els.clearChatBtn) ui.els.clearChatBtn.addEventListener('click', deleteCurrentChat);
+    if (ui.els.aiRemoveBtn) ui.els.aiRemoveBtn.addEventListener('click', removeDownloads);
     if (ui.els.resetAppBtn)  ui.els.resetAppBtn.addEventListener('click', resetApp);
 
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
       if (ui.isModelMenuOpen()) {
         ui.closeModelMenu(true);
+      } else if (ui.isDownloadOpen()) {
+        ui.closeDownload();
       } else if (ui.els.settingsOverlay && !ui.els.settingsOverlay.hidden) {
         ui.closeSettings();
       } else if (ui.isSidebarOpen()) {

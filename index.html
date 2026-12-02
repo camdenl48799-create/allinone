@@ -61,7 +61,7 @@
         <div class="logo" id="brandLogo" aria-hidden="true"></div>
         <div class="brand-text">
           <h1 id="aiNameLabel">Nova</h1>
-          <span class="brand-sub"><span class="live-dot" aria-hidden="true"></span>On your device</span>
+          <span class="brand-sub"><span class="live-dot ok" id="liveDot" aria-hidden="true"></span><span id="statusText">Offline Lite · on your device</span></span>
         </div>
       </div>
 
@@ -76,6 +76,17 @@
     <main class="chat" id="chat" aria-live="polite" aria-label="Conversation"></main>
 
     <div class="composer-wrap">
+      <div class="ai-progress" id="aiProgress" hidden>
+        <div class="aip-row">
+          <span class="aip-text" id="aiProgressText">Downloading…</span>
+          <span class="aip-pct" id="aiProgressPct">0%</span>
+        </div>
+        <div class="aip-bar" id="aiProgressBar" role="progressbar" aria-label="AI model download" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="aip-fill" id="aiProgressFill"></div>
+        </div>
+        <p class="aip-note" id="aiProgressNote">One-time download.</p>
+      </div>
+
       <div class="starters" id="starters" role="group" aria-label="Ideas to try" hidden></div>
 
       <form class="composer" id="composer" autocomplete="off" novalidate>
@@ -114,7 +125,7 @@
   <div class="modal setup" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
     <div class="modal-logo" id="setupLogo" aria-hidden="true"></div>
     <h2 id="setupTitle">What do you want to call your AI?</h2>
-    <p class="muted">ALLINONE runs entirely in your browser. No accounts, no API keys, no external AI services, no internet connection required.</p>
+    <p class="muted">ALLINONE runs entirely in your browser. No accounts, no API keys, and your chats never leave your device.</p>
     <div class="suggestions" id="nameSuggestions" role="group" aria-label="Suggested names"></div>
     <label class="field" for="setupNameInput">
       <span>Assistant name</span>
@@ -156,11 +167,37 @@
       <input type="checkbox" id="settingsSafe" />
       <span>Safe mode (13+ content filter)</span>
     </label>
+    <div class="field ai-settings" id="aiSettings" hidden>
+      <span>On-device AI</span>
+      <div class="row">
+        <p class="ai-settings-text" id="aiSettingsText"></p>
+        <button class="btn" id="aiRemoveBtn" type="button">Remove download</button>
+      </div>
+    </div>
     <div class="modal-actions">
       <button class="btn" id="clearChatBtn" type="button">Delete this chat</button>
       <button class="btn danger" id="resetAppBtn" type="button">Reset ALLINONE</button>
     </div>
-    <p class="fineprint">Everything is stored locally in your browser. Nothing is uploaded anywhere. ALLINONE has no internet access and no external AI service.</p>
+    <p class="fineprint">Everything is stored locally in your browser and your chats are never uploaded. ALLINONE doesn't use any outside AI service. The only thing it ever downloads is an AI model, and only if you pick one.</p>
+  </div>
+</div>
+
+<div class="overlay" id="downloadOverlay" hidden>
+  <div class="modal download" role="dialog" aria-modal="true" aria-labelledby="downloadTitle" aria-describedby="downloadFacts">
+    <div class="dl-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"></path><path d="m7 10 5 5 5-5"></path><path d="M5 20h14"></path></svg>
+    </div>
+    <h2 id="downloadTitle">Download this AI model?</h2>
+    <ul class="dl-facts" id="downloadFacts">
+      <li><strong>About <span id="downloadSize">—</span>.</strong> It downloads once and is saved in your browser.</li>
+      <li><strong>Private.</strong> The AI runs on your device, so your chats never leave it.</li>
+      <li><strong>Works offline</strong> after the download. No accounts, no API keys.</li>
+    </ul>
+    <p class="fineprint" id="downloadTip">Use Wi-Fi if you can.</p>
+    <div class="modal-actions">
+      <button class="btn" id="downloadCancel" type="button">Not now</button>
+      <button class="btn primary" id="downloadConfirm" type="button">Download</button>
+    </div>
   </div>
 </div>
 
@@ -174,6 +211,7 @@
 <script src="js/modules.js"></script>
 <script src="js/smalltalk.js"></script>
 <script src="js/bob.js"></script>
+<script src="js/ai-engine.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/app.js"></script>
 <script src="js/setup-accessibility.js"></script>

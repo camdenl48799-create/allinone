@@ -1,3 +1,5 @@
+> **Browser edition (current):** real on-device AI now runs in the browser through WebLLM + WebGPU (`js/ai-engine.js`, `js/llm-worker.js`). Models are downloaded only after the user confirms, cached in the browser, and labelled with their real names (Qwen2.5, Llama 3.2, Phi-3.5). See the README section "On-device AI". The notes below describe the older localhost-runtime idea.
+
 # Running and verifying a local model with ALLINONE
 
 ## What this does (and does not do)
