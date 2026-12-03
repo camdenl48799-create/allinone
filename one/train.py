@@ -6,7 +6,8 @@ Two stages:
   2. chat     — practice conversations so it answers like Bob
 
 Usage:
-  python one/train.py --size tiny            # both stages (about an hour on a free Colab GPU)
+  python one/train.py --size quick           # about 15 minutes on a free Colab GPU (smaller, less smart)
+  python one/train.py --size tiny            # about an hour (smarter)
   python one/train.py --size test --steps 200 --chat-steps 100   # quick check on any computer
   python one/train.py --resume               # keep going after a disconnect
 
@@ -141,16 +142,21 @@ def main():
     ap.add_argument("--out", default=os.path.join(HERE, "checkpoints"))
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--skip-pretrain", action="store_true")
+    ap.add_argument("--cpu-ok", action="store_true", help="train even without a GPU (very slow)")
     args = ap.parse_args()
 
-    defaults = {"test": (300, 150), "tiny": (6000, 1200), "small": (9000, 1500)}
+    defaults = {"test": (300, 150), "quick": (1500, 500), "tiny": (6000, 1200), "small": (9000, 1500)}
     steps = args.steps or defaults[args.size][0]
     chat_steps = args.chat_steps or defaults[args.size][1]
 
     device = "cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu")
     print(f"Training on: {device}" + (f" ({torch.cuda.get_device_name(0)})" if device == "cuda" else ""))
-    if device == "cpu" and args.size != "test":
-        print("Heads up: no GPU found, so this will be very slow. Try Google Colab (free GPU).")
+    if device == "cpu" and args.size != "test" and not args.cpu_ok:
+        raise SystemExit(
+            "\n❌ No GPU found, so training would take DAYS instead of minutes.\n"
+            "On Colab: Runtime → Change runtime type → T4 GPU → Save, then run every box again from the top.\n"
+            "(If Colab says no GPU is free right now, try again later. Free GPU time has daily limits.)\n"
+            "To train on this computer anyway, add --cpu-ok.")
 
     with open(os.path.join(DATA, "info.json")) as f:
         info = json.load(f)

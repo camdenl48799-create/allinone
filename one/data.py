@@ -15,11 +15,13 @@ Makes, in one/data/:
 
 Usage:
   python one/data.py --wiki              # real training data (needs internet)
+  python one/data.py --wiki --quick      # smaller, for the 15-minute version
   python one/data.py --text-dir docs     # small local test
 """
 
 import argparse
 import glob
+import multiprocessing as mp
 import json
 import os
 import random
@@ -60,6 +62,35 @@ def load_text_dir(folder):
             text = f.read().strip()
         if len(text) >= 100:
             yield os.path.splitext(os.path.basename(path))[0], text
+
+
+_TOK = None
+
+
+def _worker_init(path):
+    global _TOK
+    _TOK = Tokenizer.load(path)
+
+
+def _encode_docs(docs):
+    end = _TOK.special["<|end|>"]
+    out = []
+    for title, text in docs:
+        out += _TOK.encode(title + "\n\n" + text) + [end]
+    return out
+
+
+def encode_all(tok_path, docs, label):
+    """Turn many documents into tokens using every CPU core (much faster on Colab)."""
+    batches = [docs[i:i + 500] for i in range(0, len(docs), 500)]
+    ids = []
+    workers = max(1, mp.cpu_count())
+    with mp.Pool(workers, initializer=_worker_init, initargs=(tok_path,)) as pool:
+        for k, part in enumerate(pool.imap(_encode_docs, batches)):
+            ids += part
+            if k and k % 40 == 0:
+                print(f"  {label}: {min(len(docs), (k + 1) * 500):,}/{len(docs):,} documents", flush=True)
+    return ids
 
 
 def lead(text, max_chars=500):
@@ -138,7 +169,13 @@ def main():
     ap.add_argument("--qa", type=int, default=40000, help="max question/answer pairs from articles")
     ap.add_argument("--chat-repeat", type=int, default=3, help="how many times to repeat Bob's chats")
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--quick", action="store_true", help="smaller and faster: fewer articles, smaller vocab (for --size quick)")
     args = ap.parse_args()
+    if args.quick:
+        args.wiki_limit = args.wiki_limit or 25000
+        args.vocab = min(args.vocab, 4096)
+        args.context = min(args.context, 256)
+        args.qa = min(args.qa, 15000)
     random.seed(args.seed)
     os.makedirs(DATA, exist_ok=True)
 
@@ -160,10 +197,11 @@ def main():
     print(f"  {len(chats)} practice chats from Bob's brain")
 
     print("Learning word pieces (tokenizer)…")
-    sample = [t for _, t in random.sample(docs, min(len(docs), 60000))]
+    sample = [t for _, t in random.sample(docs, min(len(docs), 12000 if args.quick else 40000))]
     sample += [m["content"] for c in chats[:3000] for m in c["messages"]]
     tok = Tokenizer.train(sample, vocab_size=args.vocab)
-    tok.save(os.path.join(DATA, "tokenizer.json"))
+    tok_path = os.path.join(DATA, "tokenizer.json")
+    tok.save(tok_path)
     print(f"  vocab size {tok.vocab_size}")
 
     print("Turning text into tokens…")
@@ -171,11 +209,7 @@ def main():
     random.shuffle(docs)
     n_val = max(1, len(docs) // 100)
     for name, part in (("val", docs[:n_val]), ("train", docs[n_val:])):
-        ids = []
-        for k, (title, text) in enumerate(part):
-            ids += tok.encode(title + "\n\n" + text) + [E]
-            if k and k % 20000 == 0:
-                print(f"  {name}: {k:,}/{len(part):,} documents")
+        ids = encode_all(tok_path, part, name)
         if name == "train":  # Bob's chats in plain form too, so ONE-1 sees how chats look
             for c in chats:
                 ids += render_chat(tok, c["messages"])[0]
