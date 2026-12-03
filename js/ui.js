@@ -87,6 +87,7 @@
     smile: '<circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9.5h.01M15 9.5h.01"/>',
     math: '<path d="M5 7h6M8 4v6M14 7h5M5 17h6M14.5 14.5l4 4M18.5 14.5l-4 4"/>',
     cube: '<path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+    down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
     spark: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8Z"/>'
   };
 
@@ -182,14 +183,111 @@
 
   /* ---------- chat area ---------- */
 
+  function calm() {
+    return !!(global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  var raf = global.requestAnimationFrame ? global.requestAnimationFrame.bind(global) : function (f) { return setTimeout(f, 16); };
+  var unraf = global.cancelAnimationFrame ? global.cancelAnimationFrame.bind(global) : clearTimeout;
+
+  /** Show a panel (overlay, menu, scrim). */
+  function showSmooth(el) {
+    if (!el) return;
+    clearTimeout(el._closeTimer);
+    el.classList.remove('closing');
+    el.removeAttribute('inert');
+    el.hidden = false;
+  }
+
+  /**
+   * Hide a panel with a short fade. It counts as hidden right away (el.hidden is true),
+   * it just stays painted for a moment while it fades out, and can't be clicked.
+   */
+  function hideSmooth(el, ms) {
+    if (!el || el.hidden) return;
+    el.hidden = true;
+    if (calm()) return;
+    el.classList.add('closing');
+    el.setAttribute('inert', '');
+    clearTimeout(el._closeTimer);
+    el._closeTimer = setTimeout(function () {
+      el.classList.remove('closing');
+      el.removeAttribute('inert');
+    }, ms || 190);
+  }
+
+  var follow = null;
+
   function nearBottom() {
     if (!els.chat) return true;
+    if (follow) return true;
     return els.chat.scrollHeight - els.chat.scrollTop - els.chat.clientHeight < 80;
   }
 
-  function scrollToBottom() {
+  function stopFollow() {
+    if (follow) { unraf(follow); follow = null; }
+  }
+
+  /** Glide down to the newest message (or jump there with instant = true). */
+  function scrollToBottom(instant) {
     if (!els.chat) return;
-    try { els.chat.scrollTop = els.chat.scrollHeight; } catch (e) {}
+    if (instant === true || calm()) {
+      stopFollow();
+      try { els.chat.scrollTop = els.chat.scrollHeight; } catch (e) {}
+      syncScrollUi();
+      return;
+    }
+    if (follow) return;
+    function step() {
+      var target = els.chat.scrollHeight - els.chat.clientHeight;
+      var gap = target - els.chat.scrollTop;
+      if (gap <= 1) {
+        els.chat.scrollTop = target;
+        follow = null;
+        syncScrollUi();
+        return;
+      }
+      els.chat.scrollTop += Math.max(1.5, gap * 0.22);
+      follow = raf(step);
+    }
+    follow = raf(step);
+  }
+
+  /** Top bar line when scrolled, and the "jump to newest" button. */
+  function syncScrollUi() {
+    if (!els.chat || !els.app) return;
+    els.app.classList.toggle('scrolled', els.chat.scrollTop > 6);
+    if (els.jumpBtn) {
+      var away = els.chat.scrollHeight - els.chat.scrollTop - els.chat.clientHeight > 240;
+      els.jumpBtn.classList.toggle('show', away && !follow);
+      els.jumpBtn.tabIndex = away ? 0 : -1;
+    }
+  }
+
+  function bindScroll() {
+    if (!els.chat) return;
+    var jump = document.createElement('button');
+    jump.type = 'button';
+    jump.className = 'jump-btn';
+    jump.tabIndex = -1;
+    jump.setAttribute('aria-label', 'Go to newest message');
+    jump.innerHTML = icon('down', 18);
+    jump.addEventListener('click', function () { scrollToBottom(); });
+    var wrap = document.querySelector('.composer-wrap');
+    if (wrap) { wrap.insertBefore(jump, wrap.firstChild); els.jumpBtn = jump; }
+    var ticking = false;
+    els.chat.addEventListener('scroll', function () {
+      if (ticking) return;
+      ticking = true;
+      raf(function () { ticking = false; syncScrollUi(); });
+    }, { passive: true });
+    // If the person scrolls up themselves, stop pulling them back down.
+    ['wheel', 'touchstart'].forEach(function (ev) {
+      els.chat.addEventListener(ev, function (e) {
+        if (ev === 'wheel' && e.deltaY > 0) return;
+        stopFollow();
+      }, { passive: true });
+    });
   }
 
   function setEmpty(isEmpty) {
@@ -199,8 +297,23 @@
 
   function removeEmpty() {
     var empty = $('emptyState');
+    var wasEmpty = !!(els.app && els.app.classList.contains('is-empty'));
+    var wrap = document.querySelector('.composer-wrap');
+    var before = wasEmpty && wrap && !calm() ? wrap.getBoundingClientRect().top : null;
     if (empty && empty.parentNode) empty.parentNode.removeChild(empty);
     setEmpty(false);
+    // On big screens the message box starts in the middle; glide it down instead of jumping.
+    if (before !== null) {
+      var moved = before - wrap.getBoundingClientRect().top;
+      if (Math.abs(moved) > 4) {
+        wrap.style.transition = 'none';
+        wrap.style.transform = 'translateY(' + moved + 'px)';
+        void wrap.offsetHeight;
+        wrap.style.transition = 'transform 0.45s var(--ease-out)';
+        wrap.style.transform = '';
+        setTimeout(function () { wrap.style.transition = ''; }, 480);
+      }
+    }
   }
 
   function showEmpty() {
@@ -344,10 +457,16 @@
       return;
     }
     for (var i = 0; i < messages.length; i++) {
-      addMessage(messages[i].role, messages[i].text, { noScroll: true, noRefresh: true });
+      var m = addMessage(messages[i].role, messages[i].text, { noScroll: true, noRefresh: true });
+      if (m) m.classList.add('quiet');
     }
     refreshRetry();
-    scrollToBottom();
+    scrollToBottom(true);
+    if (els.chat && !calm()) {
+      els.chat.classList.remove('swap');
+      void els.chat.offsetWidth;
+      els.chat.classList.add('swap');
+    }
   }
 
   function lastChildDeep(el) {
@@ -386,18 +505,28 @@
       }
     }
 
-    var timer = setInterval(function () {
-      var stick = nearBottom();
-      shown = Math.min(parts.length, shown + step);
-      render(true);
-      if (stick) scrollToBottom();
-      if (shown >= parts.length) finish(false);
-    }, 24);
+    // Smooth, steady writing: how much shows depends on time passed, painted every frame.
+    var started = null;
+    var timer = null;
+    function tick(now) {
+      if (finished) return;
+      if (started === null) started = now;
+      var want = Math.min(parts.length, Math.floor((now - started) / 24 * step) + 1);
+      if (want !== shown) {
+        var stick = nearBottom();
+        shown = want;
+        render(true);
+        if (stick) scrollToBottom();
+      }
+      if (shown >= parts.length) { finish(false); return; }
+      timer = raf(tick);
+    }
+    timer = raf(tick);
 
     function finish(stopped) {
       if (finished) return;
       finished = true;
-      clearInterval(timer);
+      unraf(timer);
       els.chat.removeAttribute('aria-busy');
       wrap.classList.remove('streaming');
       var finalText = parts.slice(0, shown).join('').replace(/\s+$/, '');
@@ -416,7 +545,7 @@
       // Used when switching chats mid-reply: stop quietly, keep nothing.
       abandon: function () {
         finished = true;
-        clearInterval(timer);
+        unraf(timer);
         if (els.chat) els.chat.removeAttribute('aria-busy');
       }
     };
@@ -446,7 +575,8 @@
     wrap.id = 'typingIndicator';
     wrap.innerHTML =
       '<div class="avatar">' + bob.svg({ size: 28, mood: mood }) + '</div>' +
-      '<div class="msg-body"><span class="shimmer">' + (TYPING_LABEL[mood] || 'Thinking') + '…</span></div>';
+      '<div class="msg-body"><span class="shimmer">' + (TYPING_LABEL[mood] || 'Thinking') + '</span>' +
+      '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>';
     els.chat.appendChild(wrap);
     setBobMood(mood);
     refreshRetry();
@@ -526,7 +656,7 @@
   function openSidebar() {
     if (!els.app) return;
     els.app.classList.add('sidebar-open');
-    if (els.scrim) els.scrim.hidden = false;
+    showSmooth(els.scrim);
     if (els.menuBtn) els.menuBtn.setAttribute('aria-expanded', 'true');
     setTimeout(function () {
       try { if (els.newChatBtn) els.newChatBtn.focus(); } catch (e) {}
@@ -536,7 +666,7 @@
   function closeSidebar() {
     if (!isSidebarOpen()) return;
     els.app.classList.remove('sidebar-open');
-    if (els.scrim) els.scrim.hidden = true;
+    hideSmooth(els.scrim, 260);
     if (els.menuBtn) {
       els.menuBtn.setAttribute('aria-expanded', 'false');
       if (els.sidebar && els.sidebar.contains(document.activeElement)) {
@@ -706,7 +836,7 @@
   function openModelMenu() {
     if (!els.modelMenu || !els.modelBtn) return;
     renderModelMenu();
-    els.modelMenu.hidden = false;
+    showSmooth(els.modelMenu);
     els.modelBtn.setAttribute('aria-expanded', 'true');
     var checked = els.modelMenu.querySelector('[aria-checked="true"]') || menuButtons()[0];
     if (checked) checked.focus();
@@ -714,7 +844,7 @@
 
   function closeModelMenu(returnFocus) {
     if (!isModelMenuOpen()) return;
-    els.modelMenu.hidden = true;
+    hideSmooth(els.modelMenu, 130);
     els.modelBtn.setAttribute('aria-expanded', 'false');
     if (returnFocus) {
       try { els.modelBtn.focus(); } catch (e) {}
@@ -823,12 +953,12 @@
       : phone && !model.phoneFriendly
       ? 'Heads up: this one is big for a phone. Qwen2.5 0.5B is the best pick for phones. Use Wi-Fi if you can.'
       : 'Use Wi-Fi if you can. Works best in Chrome or Edge on a computer, or on a newer iPhone or iPad.';
-    els.downloadOverlay.hidden = false;
+    showSmooth(els.downloadOverlay);
   }
 
   function closeDownload() {
     downloadHandler = null;
-    if (els.downloadOverlay) els.downloadOverlay.hidden = true;
+    hideSmooth(els.downloadOverlay);
   }
 
   function showAiProgress(name, p, isDownload) {
@@ -955,7 +1085,7 @@
 
   function openSetup(initialName) {
     if (!els.setupOverlay) return;
-    els.setupOverlay.hidden = false;
+    showSmooth(els.setupOverlay);
     if (els.setupNameInput) els.setupNameInput.value = initialName || '';
     hideSetupError();
     setTimeout(function () {
@@ -964,7 +1094,7 @@
   }
 
   function closeSetup() {
-    if (els.setupOverlay) els.setupOverlay.hidden = true;
+    hideSmooth(els.setupOverlay, 260);
   }
 
   function getSetupName() {
@@ -1006,11 +1136,11 @@
   function openSettings(state) {
     if (!els.settingsOverlay) return;
     syncSettings(state);
-    els.settingsOverlay.hidden = false;
+    showSmooth(els.settingsOverlay);
   }
 
   function closeSettings() {
-    if (els.settingsOverlay) els.settingsOverlay.hidden = true;
+    hideSmooth(els.settingsOverlay);
   }
 
   function showSettingsError(msg) {
@@ -1070,6 +1200,7 @@
       bindLayout();
       bindModelPicker();
       bindAi();
+      bindScroll();
       bob.startLooking();
     },
 

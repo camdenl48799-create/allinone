@@ -218,3 +218,24 @@ describe('Bob understands everyday chat', () => {
     assert.match(chat('m3').say('1000 + 1').text, /\*\*1001\*\*/);
   });
 });
+
+describe('Bob hears the rest of a message that starts with hi', () => {
+  beforeEach(() => brain.resetMemory());
+
+  it('"hi! tell me a joke" gets a joke, not just hello', () => {
+    const r = chat('h1').say('hi! tell me a joke');
+    assert.equal(r.intent, 'joke');
+    assert.match(r.text, /^Hi! /);
+  });
+
+  it('"hello, what is 5+5" does the math', () => {
+    const r = chat('h2').say('hello, what is 5+5');
+    assert.match(r.text, /10/);
+  });
+
+  it('a plain "hi" or "hey Bob" is still just a hello', () => {
+    assert.equal(chat('h3').say('hi').intent, 'greeting');
+    assert.equal(chat('h4').say('hey Bob!').intent, 'greeting');
+  });
+});
+
