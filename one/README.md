@@ -11,6 +11,18 @@ ONE-1 is a small AI **made from scratch for ALLINONE**. It uses no models from o
 4. Unzip it, then on GitHub click **Add file → Upload files** and drag in the **models** folder. Commit.
 5. ONE-1 appears in ALLINONE's model picker by itself. 🎉
 
+
+### Colab won't give you a GPU? Use Kaggle
+Kaggle gives about **30 free GPU hours a week**.
+
+[![Open in Kaggle](https://kaggle.com/static/images/open-in-kaggle.svg)](https://kaggle.com/kernels/welcome?src=https://github.com/camdenl48799-create/allinone/blob/main/one/ONE-1_kaggle.ipynb)
+
+1. Make a free Kaggle account and verify your phone number (profile picture → **Settings** → **Phone verification**).
+2. Click **Open in Kaggle** above.
+3. In the right panel set **Accelerator → GPU T4 x2** and **Internet → On**.
+4. Press ▶ on each box in order, or click **Save Version → Save & Run All** to let it run in the background.
+5. Download **one-1.zip** and upload the `models` folder like step 4 above.
+
 ## What ONE-1 learns from
 - **Simple English Wikipedia** (written by people, CC BY-SA 4.0) for general knowledge
 - **Practice chats written by Bob's built-in brain** (`one/make_chats.js` → `one/data/chats.jsonl`), so it talks like Bob
@@ -37,6 +49,7 @@ ONE-1 Tiny has about 14 million parameters. Big AIs have hundreds of billions. I
 | `chat.py` | Chat with ONE-1 in a terminal |
 | `export.py` | Saves ONE-1 for the website (`models/one-1/`) |
 | `ONE-1_training.ipynb` | The Colab notebook that does all of the above |
+| `ONE-1_kaggle.ipynb` | The same thing for Kaggle (more free GPU time) |
 | `../js/one-runtime.js`, `../js/one-worker.js` | Runs ONE-1 in the browser (our own code) |
 
 **Sizes:** `--size quick` (about 5M parameters, about 15 minutes), `--size tiny` (about 14M parameters, about an hour) or `--size small` (about 30M, smarter, needs about twice as long).
