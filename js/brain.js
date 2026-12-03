@@ -574,6 +574,23 @@
       var text = norm(input);
 
       if (!text && !emojisIn(input).length) return { text: 'Say something and I\'ll do my best.' };
+
+      // "hi! tell me a joke": say hi back, then actually do the rest.
+      var hello = String(input).match(/^\s*(hi+|hey+a?|hello+|hiya|howdy|yo+|hola|greetings|good (?:morning|afternoon|evening))\b[\s,!.~]*(.*)$/i);
+      if (hello && !ctx._afterHello) {
+        var rest = hello[2].trim();
+        var nameRe = new RegExp('^(?:there|bob|bro|man|dude|guys|everyone|all|friend|buddy|' +
+          String(ctx.assistantName || '').replace(/[^\w' -]/g, '').toLowerCase() + ')?[\s,!.~]*', 'i');
+        rest = rest.replace(nameRe, '').trim();
+        if (/[a-z0-9]/i.test(rest) && rest.length >= 2) {
+          var sub = {};
+          for (var key in ctx) if (Object.prototype.hasOwnProperty.call(ctx, key)) sub[key] = ctx[key];
+          sub._afterHello = true;
+          var res = ALLINONE.brain.respond(rest, sub);
+          if (res && res.text && !/^(hi|hey|hello|hiya|howdy)\b/i.test(res.text)) res.text = 'Hi! ' + res.text;
+          return res;
+        }
+      }
       if (ctx.userName && !memory.userName) memory.userName = String(ctx.userName).trim();
 
       var chatId = ctx.chatId || null;
