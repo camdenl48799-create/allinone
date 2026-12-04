@@ -1,6 +1,6 @@
 'use strict';
 
-// Daily free message limit (js/usage.js). Pro is unlimited.
+// Daily message limits (js/usage.js). Pro gets more, but not unlimited.
 const { describe, it, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -11,7 +11,7 @@ global.localStorage = {
   setItem: (k, v) => { store[k] = String(v); },
   removeItem: (k) => { delete store[k]; }
 };
-global.ALLINONE = { config: { FREE_DAILY_MESSAGES: 3 } };
+global.ALLINONE = { config: { FREE_DAILY_MESSAGES: 3, PRO_DAILY_MESSAGES: 6 } };
 require('../js/usage.js');
 const { usage } = global.ALLINONE;
 
@@ -38,12 +38,15 @@ describe('Daily free message limit', () => {
     assert.equal(usage.left(DAY2), 3);
   });
 
-  it('Pro members are unlimited and are not counted', () => {
+  it('Pro members get a bigger limit, but still have one', () => {
+    for (let i = 0; i < 3; i++) usage.count(DAY1);
+    assert.equal(usage.canSend(DAY1), false);
     global.ALLINONE.pro = { isPro: () => true };
-    for (let i = 0; i < 10; i++) usage.count(DAY1);
-    assert.equal(usage.left(DAY1), Infinity);
-    assert.equal(usage.canSend(DAY1), true);
-    global.ALLINONE.pro = { isPro: () => false };
     assert.equal(usage.left(DAY1), 3);
+    assert.equal(usage.canSend(DAY1), true);
+    for (let i = 0; i < 3; i++) usage.count(DAY1);
+    assert.equal(usage.left(DAY1), 0);
+    assert.equal(usage.canSend(DAY1), false);
+    assert.equal(usage.canSend(DAY2), true);
   });
 });

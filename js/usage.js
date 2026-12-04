@@ -1,15 +1,18 @@
-/* Daily message limit for free users. ALLINONE Pro is unlimited.
- * Change the number in js/config.js (FREE_DAILY_MESSAGES). It resets at midnight. */
+/* Daily message limits. Free users get FREE_DAILY_MESSAGES, ALLINONE Pro gets
+ * PRO_DAILY_MESSAGES (both in js/config.js). They reset at midnight. */
 (function (global) {
   'use strict';
 
   var ALLINONE = (global.ALLINONE = global.ALLINONE || {});
   var KEY = 'allinone.usage.v1';
 
-  function limit() {
-    var n = ALLINONE.config && ALLINONE.config.FREE_DAILY_MESSAGES;
-    return typeof n === 'number' && n > 0 ? n : 50;
+  function num(name, fallback) {
+    var n = ALLINONE.config && ALLINONE.config[name];
+    return typeof n === 'number' && n > 0 ? n : fallback;
   }
+  function freeLimit() { return num('FREE_DAILY_MESSAGES', 50); }
+  function proLimit() { return num('PRO_DAILY_MESSAGES', 500); }
+  function limit() { return isPro() ? proLimit() : freeLimit(); }
   function today(now) {
     var d = now ? new Date(now) : new Date();
     return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
@@ -23,11 +26,10 @@
   function isPro() { return !!(ALLINONE.pro && ALLINONE.pro.isPro()); }
 
   function used(now) { return read(now).n; }
-  function left(now) { return isPro() ? Infinity : Math.max(0, limit() - used(now)); }
+  function left(now) { return Math.max(0, limit() - used(now)); }
   function canSend(now) { return left(now) > 0; }
 
   function count(now) {
-    if (isPro()) return;
     var s = read(now);
     s.n += 1;
     try { global.localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {}
@@ -54,17 +56,21 @@
       disc.parentNode.insertBefore(note, disc);
     }
     var n = left();
-    if (n === Infinity || n > 10) { note.hidden = true; return; }
+    var pro = isPro();
+    if (n > (pro ? 25 : 10)) { note.hidden = true; return; }
     note.hidden = false;
     note.innerHTML = '';
+    var kind = pro ? 'Pro' : 'free';
     note.appendChild(doc.createTextNode(n === 0
-      ? 'No free messages left today. '
-      : n + ' free message' + (n === 1 ? '' : 's') + ' left today. '));
-    var b = doc.createElement('button');
-    b.type = 'button';
-    b.textContent = 'Go unlimited with Pro';
-    b.addEventListener('click', openPro);
-    note.appendChild(b);
+      ? 'No ' + kind + ' messages left today. '
+      : n + ' ' + kind + ' message' + (n === 1 ? '' : 's') + ' left today. '));
+    if (!pro) {
+      var b = doc.createElement('button');
+      b.type = 'button';
+      b.textContent = 'Get ' + proLimit() + ' a day with Pro';
+      b.addEventListener('click', openPro);
+      note.appendChild(b);
+    }
   }
 
   /** Card in the chat when today's free messages are used up. */
@@ -76,15 +82,21 @@
     var card = doc.createElement('div');
     card.className = 'limit-card';
     card.setAttribute('role', 'status');
-    card.innerHTML =
-      '<strong>You\'ve used today\'s ' + limit() + ' free messages</strong>' +
-      '<span>Come back tomorrow for more, or get ALLINONE Pro for unlimited messages.</span>';
-    var b = doc.createElement('button');
-    b.type = 'button';
-    b.className = 'btn primary';
-    b.textContent = 'Get Pro for unlimited';
-    b.addEventListener('click', openPro);
-    card.appendChild(b);
+    if (isPro()) {
+      card.innerHTML =
+        '<strong>You\'ve used today\'s ' + proLimit() + ' Pro messages</strong>' +
+        '<span>Wow, that\'s a lot of chatting! Your messages refill at midnight.</span>';
+    } else {
+      card.innerHTML =
+        '<strong>You\'ve used today\'s ' + freeLimit() + ' free messages</strong>' +
+        '<span>Come back tomorrow for more, or get ALLINONE Pro for ' + proLimit() + ' messages a day.</span>';
+      var b = doc.createElement('button');
+      b.type = 'button';
+      b.className = 'btn primary';
+      b.textContent = 'Get Pro: ' + proLimit() + ' a day';
+      b.addEventListener('click', openPro);
+      card.appendChild(b);
+    }
     chat.appendChild(card);
     if (ALLINONE.ui && ALLINONE.ui.scrollToBottom) ALLINONE.ui.scrollToBottom();
     refresh();
@@ -94,10 +106,8 @@
     refresh();
     if (ALLINONE.pro) ALLINONE.pro.onChange(function () {
       refresh();
-      if (isPro()) {
-        var card = doc.querySelector('.limit-card');
-        if (card) card.parentNode.removeChild(card);
-      }
+      var card = doc.querySelector('.limit-card');
+      if (card && canSend()) card.parentNode.removeChild(card);
     });
   }
 
@@ -106,5 +116,5 @@
     else start();
   }
 
-  ALLINONE.usage = { limit: limit, used: used, left: left, canSend: canSend, count: count, showLimit: showLimit, refresh: refresh };
+  ALLINONE.usage = { limit: limit, freeLimit: freeLimit, proLimit: proLimit, used: used, left: left, canSend: canSend, count: count, showLimit: showLimit, refresh: refresh };
 })(typeof window !== 'undefined' ? window : globalThis);
