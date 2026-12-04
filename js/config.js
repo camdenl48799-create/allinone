@@ -76,8 +76,7 @@
       'nudes', 'naked', 'boob', 'boobs', 'tits', 'penis', 'vagina',
       'horny', 'orgasm', 'rape', 'rapist', 'nazi', 'hitler', 'kkk',
       'slur', 'retard', 'faggot', 'nigger', 'nigga', 'cocaine', 'heroin',
-      'meth', 'kill', 'killer', 'murder', 'suicide', 'damn', 'crap',
-      'hate', 'idiot', 'stupid'
+      'meth', 'kill', 'killer', 'murder', 'suicide'
     ],
 
     MESSAGE_BLOCKLIST: [
