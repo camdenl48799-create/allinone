@@ -513,9 +513,24 @@
     return !!(config && config.ALLOW_MODEL_DOWNLOADS);
   }
 
+  // ONE-1 loads by itself in the background: 'off' | 'loading' | 'ready' | 'failed'.
+  var autoState = 'off';
+
+  function autoModelId() {
+    return (config && config.AUTO_MODEL) || null;
+  }
+
   function modelLists() {
     if (!allowDownloads()) {
-      return { main: [{ id: BUILT_IN.id, name: BUILT_IN.name, detail: BUILT_IN.detail, available: true, group: 'Built in' }], more: [] };
+      var main = [{ id: BUILT_IN.id, name: BUILT_IN.name, detail: BUILT_IN.detail, available: true, group: 'Built in' }];
+      var auto = autoModelId() && catalogModel(autoModelId());
+      if (auto && auto.available && autoState !== 'failed' && autoState !== 'off') {
+        main.push(autoState === 'ready'
+          ? { id: auto.id, name: auto.displayName, detail: 'ALLINONE\'s own AI · built in', available: true, group: 'Built in' }
+          : { id: auto.id, name: auto.displayName, detail: 'ALLINONE\'s own AI · built in', available: false,
+              badge: 'Getting ready…', badgeKind: 'size', note: auto.displayName + ' is getting ready. Offline Lite answers until then.', group: 'Built in' });
+      }
+      return { main: main, more: [] };
     }
     var catalog = ALLINONE.engineCatalog ? ALLINONE.engineCatalog.list() : [];
 
@@ -643,10 +658,17 @@
 
   function onModelPick(id) {
     if (id === BUILT_IN.id) {
+      if (autoModelId()) { state.engine.preferLite = true; saveState(); }
       if (state.engine.mode !== 'offline-lite') useOfflineLite(false);
       return;
     }
-    if (!allowDownloads()) return;
+    if (!allowDownloads()) {
+      if (id === autoModelId() && autoState === 'ready') {
+        state.engine.preferLite = false;
+        useAutoModel(false);
+      }
+      return;
+    }
     var model = catalogModel(id);
     if (!model || !model.available) return;
 
@@ -662,6 +684,45 @@
     }
 
     ui.confirmDownload(model, function () { startModel(id, true); });
+  }
+
+  /** Switch to the background-loaded model (ONE-1), quietly unless asked. */
+  function useAutoModel(quiet) {
+    var id = autoModelId();
+    var model = catalogModel(id);
+    if (!model) return;
+    state.engine.mode = 'webgpu';
+    state.engine.modelId = id;
+    saveState();
+    ui.selectModel(id);
+    updateStatus();
+    if (!quiet) ui.toast('Switched to ' + model.displayName);
+  }
+
+  /** Load ONE-1 in the background, with no popup or progress bar. */
+  function autoLoad() {
+    var id = autoModelId();
+    if (!id || !ALLINONE.ai) return;
+    var conn = global.navigator && global.navigator.connection;
+    if (conn && conn.saveData) return;   // the person turned on Data Saver
+    detectOwnModels().then(function () {
+      var model = catalogModel(id);
+      if (!model || !model.available) return;
+      autoState = 'loading';
+      refreshPicker();
+      return ALLINONE.ai.load(id).then(function (st) {
+        if (!st || st.status !== 'ready' || st.modelId !== id) { autoState = 'failed'; refreshPicker(); return; }
+        autoState = 'ready';
+        if (!isDownloadedId(id)) state.engine.downloaded.push(id);
+        saveState();
+        if (!busy && state.engine.mode === 'offline-lite' && !state.engine.preferLite) useAutoModel(true);
+        refreshPicker();
+      });
+    }).catch(function (err) {
+      autoState = 'failed';
+      if (global.console) console.warn('[ALLINONE] ONE-1 could not load, staying on Offline Lite:', err);
+      refreshPicker();
+    });
   }
 
   function cleanUpOldDownloads() {
@@ -717,14 +778,18 @@
     refreshPicker();
     updateStatus();
     if (!allowDownloads()) {
-      // No downloads: use the built-in brain, and delete any model saved earlier to free up space.
+      // No download buttons. Start on the built-in brain, delete any other model saved
+      // earlier, and quietly load ALLINONE's own AI (ONE-1) in the background.
+      var keep = autoModelId();
       if (state.engine.mode !== 'offline-lite') useOfflineLite(true);
-      var saved = (state.engine.downloaded || []).slice();
-      state.engine.downloaded = [];
+      var saved = (state.engine.downloaded || []).filter(function (id) { return id !== keep; });
+      state.engine.downloaded = (state.engine.downloaded || []).filter(function (id) { return id === keep; });
       saveState();
       if (ALLINONE.ai && saved.length) {
         saved.forEach(function (id) { ALLINONE.ai.remove(id).catch(function () {}); });
       }
+      if (ALLINONE.ai) ALLINONE.ai.onChange(updateStatus);
+      autoLoad();
       return;
     }
     if (ALLINONE.pro) {
