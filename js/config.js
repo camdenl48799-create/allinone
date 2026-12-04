@@ -6,7 +6,7 @@
   ALLINONE.config = {
     APP_NAME: 'ALLINONE',
     APP_TAGLINE: 'Local-first assistant',
-    DEFAULT_ASSISTANT_NAME: 'Nova',
+    DEFAULT_ASSISTANT_NAME: 'bob',
 
     MIN_NAME_LENGTH: 2,
     MAX_NAME_LENGTH: 18,
