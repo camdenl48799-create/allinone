@@ -1219,6 +1219,56 @@ button { -webkit-tap-highlight-color: transparent; }
 .scrim.closing[hidden] { display: block; pointer-events: none; animation: fade-out 0.26s ease forwards; }
 .composer .model-menu.closing[hidden] { display: block !important; pointer-events: none; animation: menu-out 0.13s ease forwards; }
 
+/* ---------- install as an app ---------- */
+
+.install-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+  padding: 10px 8px 10px 12px;
+  border: 1px solid #4a2a2e;
+  border-radius: 16px;
+  background: linear-gradient(90deg, rgba(224, 30, 43, 0.14), rgba(21, 22, 25, 0.9));
+  animation: msg-in 0.3s var(--ease-out) both;
+}
+.install-banner[hidden], #installBtn[hidden] { display: none; }
+.install-banner img { flex: 0 0 auto; border-radius: 9px; }
+.ib-text { flex: 1 1 auto; min-width: 0; }
+.ib-text strong { display: block; font-size: 14px; }
+.ib-text small { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.35; }
+.ib-add {
+  flex: 0 0 auto;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--red);
+  color: #fff;
+  font: inherit;
+  font-weight: 650;
+  font-size: 14px;
+  cursor: pointer;
+}
+.ib-add:active { transform: scale(0.96); }
+.ib-x {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.install-sheet { text-align: center; max-width: 380px; }
+.install-icon { display: block; margin: 0 auto 14px; border-radius: 15px; }
+.install-steps { margin: 14px 0 20px; padding-left: 22px; text-align: left; line-height: 1.6; }
+.install-steps li { margin-bottom: 8px; }
+.install-steps svg { vertical-align: -3px; color: #4ea1ff; }
+.install-sheet .btn { width: 100%; }
+
 /* ---------- animations ---------- */
 
 @keyframes fade-out {
