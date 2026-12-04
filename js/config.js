@@ -17,6 +17,10 @@
     MAX_HISTORY: 200,          // messages per chat
     MAX_CONVERSATIONS: 50,     // chats kept in the sidebar
 
+    // Never make people download AI models. ALLINONE only uses its built-in brain
+    // (Offline Lite). Set to true to bring back the ONE model downloads.
+    ALLOW_MODEL_DOWNLOADS: false,
+
     // Local engine defaults (WebGPU / Offline Lite)
     ENGINE: {
       // 'offline-lite' | 'webgpu'

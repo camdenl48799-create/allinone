@@ -509,7 +509,14 @@
     return state.engine.mode === 'webgpu' && state.engine.modelId ? state.engine.modelId : BUILT_IN.id;
   }
 
+  function allowDownloads() {
+    return !!(config && config.ALLOW_MODEL_DOWNLOADS);
+  }
+
   function modelLists() {
+    if (!allowDownloads()) {
+      return { main: [{ id: BUILT_IN.id, name: BUILT_IN.name, detail: BUILT_IN.detail, available: true, group: 'Built in' }], more: [] };
+    }
     var catalog = ALLINONE.engineCatalog ? ALLINONE.engineCatalog.list() : [];
 
     var aiModels = catalog.filter(function (m) { return m.available && m.source === 'WebLLM'; }).map(function (m) {
@@ -639,6 +646,7 @@
       if (state.engine.mode !== 'offline-lite') useOfflineLite(false);
       return;
     }
+    if (!allowDownloads()) return;
     var model = catalogModel(id);
     if (!model || !model.available) return;
 
@@ -708,6 +716,17 @@
   function setupModelPicker() {
     refreshPicker();
     updateStatus();
+    if (!allowDownloads()) {
+      // No downloads: use the built-in brain, and delete any model saved earlier to free up space.
+      if (state.engine.mode !== 'offline-lite') useOfflineLite(true);
+      var saved = (state.engine.downloaded || []).slice();
+      state.engine.downloaded = [];
+      saveState();
+      if (ALLINONE.ai && saved.length) {
+        saved.forEach(function (id) { ALLINONE.ai.remove(id).catch(function () {}); });
+      }
+      return;
+    }
     if (ALLINONE.pro) {
       ALLINONE.pro.onChange(function (pro) {
         var cur = catalogModel(state.engine.modelId);

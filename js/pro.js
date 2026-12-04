@@ -113,7 +113,6 @@
 
   var CHECK = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   var PERKS = [
-    ['Smarter ONE models', 'Get ONE-1 Pro and future bigger models first.'],
     ['Color themes and Bob skins', 'Make ALLINONE and Bob your color.'],
     ['Early access', 'Try new features before everyone else.'],
     ['Pro badge', 'Show you\'re a supporter.'],
