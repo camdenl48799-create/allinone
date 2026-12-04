@@ -55,7 +55,17 @@
       return res.json().catch(function () { return {}; }).then(function (data) {
         if (!res.ok) {
           var err = new Error(data.error || 'Something went wrong. Try again.');
-          err.notReady = !!data.notReady || res.status === 404 && !data.error;
+          if (res.status === 404 && !data.error) {
+            // The payment part of the site isn't there (this site has no /api/pro).
+            err.message = 'Pro isn\'t open yet (the payment server isn\'t on this site).';
+          } else if (data.notReady) {
+            err.message = 'Pro isn\'t open yet' +
+              (data.missing && data.missing.length ? ' (missing ' + data.missing.join(' and ') + ' in Vercel)' : '') +
+              (data.problem ? ' (' + data.problem + ')' : '') + '.';
+          } else if (data.stripe) {
+            err.message = data.error + ' Stripe says: ' + data.stripe;
+          }
+          err.notReady = !!data.notReady || res.status === 404;
           throw err;
         }
         return data;
@@ -166,7 +176,7 @@
         }).catch(function (err) {
           buy.disabled = false;
           buy.textContent = 'Get Pro for $10/month';
-          toast(err.notReady ? 'Pro isn\'t open yet. Check back soon!' : err.message, 4000);
+          toast(err.message, 8000);
         });
       });
       m.appendChild(buy);
