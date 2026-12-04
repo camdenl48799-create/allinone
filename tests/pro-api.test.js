@@ -37,6 +37,22 @@ describe('ALLINONE Pro payments', () => {
     const r = await call({ action: 'checkout' });
     assert.equal(r.code, 503);
     assert.equal(r.data.notReady, true);
+    assert.deepEqual(r.data.missing, ['STRIPE_SECRET_KEY']);
+  });
+
+  it('spots a key or price pasted in the wrong box', async () => {
+    process.env.STRIPE_SECRET_KEY = 'price_oops';
+    assert.match((await call({ action: 'checkout' })).data.problem, /STRIPE_SECRET_KEY/);
+    process.env.STRIPE_SECRET_KEY = ' sk_live_abc ';
+    process.env.STRIPE_PRICE_ID = 'prod_123';
+    assert.match((await call({ action: 'checkout' })).data.problem, /STRIPE_PRICE_ID should start with price_/);
+  });
+
+  it('passes on Stripe\'s reason when checkout fails (like a test price with a live key)', async () => {
+    fakeStripe(() => [400, { error: { message: "No such price: 'price_123'; a similar object exists in test mode" } }]);
+    const r = await call({ action: 'checkout' });
+    assert.equal(r.code, 502);
+    assert.match(r.data.stripe, /test mode/);
   });
 
   it('only accepts POST', async () => {

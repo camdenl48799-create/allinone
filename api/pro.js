@@ -26,7 +26,7 @@ async function stripe(method, path, body) {
   const res = await fetch(STRIPE + path, {
     method,
     headers: {
-      Authorization: 'Bearer ' + process.env.STRIPE_SECRET_KEY,
+      Authorization: 'Bearer ' + String(process.env.STRIPE_SECRET_KEY).trim(),
       'Content-Type': 'application/x-www-form-urlencoded'
     },
     body: body ? form(body) : undefined
@@ -69,8 +69,17 @@ module.exports = async function proRoute(req, res) {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: 'Method not allowed.' });
   }
-  if (!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_PRICE_ID) {
-    return res.status(503).json({ error: 'ALLINONE Pro is not set up yet.', notReady: true });
+  // Say which setting is missing (just the name, never the value) so it's easy to fix.
+  const missing = ['STRIPE_SECRET_KEY', 'STRIPE_PRICE_ID'].filter((k) => !String(process.env[k] || '').trim());
+  if (missing.length) {
+    return res.status(503).json({ error: 'ALLINONE Pro is not set up yet.', notReady: true, missing });
+  }
+  const key = process.env.STRIPE_SECRET_KEY.trim();
+  if (!/^(sk|rk)_(live|test)_/.test(key)) {
+    return res.status(503).json({ error: 'ALLINONE Pro is not set up yet.', notReady: true, problem: 'STRIPE_SECRET_KEY should start with sk_live_ or sk_test_' });
+  }
+  if (!/^price_/.test(process.env.STRIPE_PRICE_ID.trim())) {
+    return res.status(503).json({ error: 'ALLINONE Pro is not set up yet.', notReady: true, problem: 'STRIPE_PRICE_ID should start with price_' });
   }
 
   let body = req.body;
@@ -82,7 +91,7 @@ module.exports = async function proRoute(req, res) {
       const site = siteUrl(req);
       const session = await stripe('POST', '/checkout/sessions', {
         mode: 'subscription',
-        'line_items[0][price]': process.env.STRIPE_PRICE_ID,
+        'line_items[0][price]': String(process.env.STRIPE_PRICE_ID).trim(),
         'line_items[0][quantity]': 1,
         allow_promotion_codes: 'true',
         success_url: site + '/?pro=success&session_id={CHECKOUT_SESSION_ID}',
@@ -117,8 +126,11 @@ module.exports = async function proRoute(req, res) {
     return res.status(400).json({ error: 'Unknown action.' });
   } catch (err) {
     const notFound = err.status === 404 || /No such/.test(err.message);
-    return res.status(notFound ? 404 : 502).json({
-      error: notFound ? 'We couldn\'t find that Pro code.' : 'Payments are having trouble right now. Try again in a minute.'
+    const checkout = body.action === 'checkout';
+    return res.status(notFound && !checkout ? 404 : 502).json({
+      error: notFound && !checkout ? 'We couldn\'t find that Pro code.' : 'Payments are having trouble right now. Try again in a minute.',
+      // Stripe's own reason (for example a test price used with a live key). Shown to help fix setup.
+      stripe: checkout ? err.message : undefined
     });
   }
 };
