@@ -1,14 +1,14 @@
 /* ALLINONE offline helper (service worker).
  * Saves the app's own files on the phone so it opens fast and works with no internet.
  * Change VERSION when you want every phone to grab fresh files right away. */
-var VERSION = 'v1';
+var VERSION = 'v2';
 var SHELL = 'allinone-shell-' + VERSION;
 var FILES = [
   '/', '/index.html', '/manifest.webmanifest',
   '/css/styles.css', '/css/bob.css',
   '/js/config.js', '/js/engine-catalog.js', '/js/storage.js', '/js/safety.js', '/js/brain.js',
   '/js/modules.js', '/js/smalltalk.js', '/js/bob.js', '/js/ai-engine.js', '/js/ui.js', '/js/app.js',
-  '/js/setup-accessibility.js', '/js/install.js', '/js/one-runtime.js', '/js/one-worker.js',
+  '/js/setup-accessibility.js', '/js/install.js', '/js/pro.js', '/js/usage.js', '/js/one-runtime.js', '/js/one-worker.js',
   '/img/bob-icon.svg', '/img/bob-180.png', '/img/icon-192.png', '/img/icon-512.png'
 ];
 

@@ -399,6 +399,12 @@
     var text = String(rawText == null ? '' : rawText).trim();
     if (!text || busy) return;
 
+    // Free users have a daily message limit; Pro is unlimited.
+    if (ALLINONE.usage && !ALLINONE.usage.canSend()) {
+      ALLINONE.usage.showLimit();
+      return;
+    }
+
     if (state.safeMode) {
       var check = safety.checkMessage(text);
       if (!check.ok) {
@@ -413,6 +419,7 @@
     ui.addMessage('user', text);
     pushMessage('user', text);
     ui.clearMessageInput();
+    if (ALLINONE.usage) ALLINONE.usage.count();
     makeReply(text);
   }
 
