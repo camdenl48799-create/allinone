@@ -1,0 +1,124 @@
+// ALLINONE Pro payments ($10/month) through Stripe.
+//
+// Secret settings (add them in Vercel → Project → Settings → Environment Variables):
+//   STRIPE_SECRET_KEY  your Stripe secret key (starts with sk_test_ or sk_live_)
+//   STRIPE_PRICE_ID    the price ID of the "ALLINONE Pro" monthly price (starts with price_)
+//   SITE_URL           optional, e.g. https://your-site.vercel.app
+//
+// Chats never come here. This only talks to Stripe about subscriptions.
+// One route, three jobs (POST JSON { action }):
+//   checkout  → a Stripe payment page link
+//   status    → is this person Pro? (by session_id after paying, or by their Pro code)
+//   portal    → a Stripe page to manage or cancel the subscription
+
+'use strict';
+
+const STRIPE = 'https://api.stripe.com/v1';
+const CODE_RE = /^cus_[A-Za-z0-9]{6,40}$/;
+const SESSION_RE = /^cs_(test|live)_[A-Za-z0-9]{10,120}$/;
+const PRO_STATUSES = ['active', 'trialing', 'past_due'];
+
+function form(obj) {
+  return Object.keys(obj).map((k) => encodeURIComponent(k) + '=' + encodeURIComponent(obj[k])).join('&');
+}
+
+async function stripe(method, path, body) {
+  const res = await fetch(STRIPE + path, {
+    method,
+    headers: {
+      Authorization: 'Bearer ' + process.env.STRIPE_SECRET_KEY,
+      'Content-Type': 'application/x-www-form-urlencoded'
+    },
+    body: body ? form(body) : undefined
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error((data.error && data.error.message) || 'Stripe error');
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+function siteUrl(req) {
+  if (process.env.SITE_URL) return process.env.SITE_URL.replace(/\/+$/, '');
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').replace(/[^A-Za-z0-9.:-]/g, '');
+  const local = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
+  return (local ? 'http://' : 'https://') + host;
+}
+
+async function proFor(customer) {
+  const subs = await stripe('GET', '/subscriptions?' + form({ customer, status: 'all', limit: 10 }));
+  const live = (subs.data || []).filter((s) => PRO_STATUSES.indexOf(s.status) !== -1);
+  if (!live.length) return { active: false, code: customer };
+  const s = live[0];
+  return {
+    active: true,
+    code: customer,
+    status: s.status,
+    renews: s.current_period_end || (s.items && s.items.data && s.items.data[0] && s.items.data[0].current_period_end) || null,
+    canceling: !!s.cancel_at_period_end
+  };
+}
+
+module.exports = async function proRoute(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    return res.status(405).json({ error: 'Method not allowed.' });
+  }
+  if (!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_PRICE_ID) {
+    return res.status(503).json({ error: 'ALLINONE Pro is not set up yet.', notReady: true });
+  }
+
+  let body = req.body;
+  if (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { body = {}; } }
+  body = body || {};
+
+  try {
+    if (body.action === 'checkout') {
+      const site = siteUrl(req);
+      const session = await stripe('POST', '/checkout/sessions', {
+        mode: 'subscription',
+        'line_items[0][price]': process.env.STRIPE_PRICE_ID,
+        'line_items[0][quantity]': 1,
+        allow_promotion_codes: 'true',
+        success_url: site + '/?pro=success&session_id={CHECKOUT_SESSION_ID}',
+        cancel_url: site + '/?pro=cancel'
+      });
+      return res.status(200).json({ url: session.url });
+    }
+
+    if (body.action === 'status') {
+      let customer = null;
+      if (body.session_id) {
+        if (!SESSION_RE.test(body.session_id)) return res.status(400).json({ error: 'That payment link looks wrong.' });
+        const session = await stripe('GET', '/checkout/sessions/' + body.session_id);
+        customer = session.customer;
+        if (!customer) return res.status(200).json({ active: false });
+      } else if (body.code) {
+        customer = String(body.code).trim();
+        if (!CODE_RE.test(customer)) return res.status(400).json({ error: 'That Pro code doesn\'t look right.' });
+      } else {
+        return res.status(400).json({ error: 'Missing Pro code.' });
+      }
+      return res.status(200).json(await proFor(customer));
+    }
+
+    if (body.action === 'portal') {
+      const customer = String(body.code || '').trim();
+      if (!CODE_RE.test(customer)) return res.status(400).json({ error: 'That Pro code doesn\'t look right.' });
+      const portal = await stripe('POST', '/billing_portal/sessions', { customer, return_url: siteUrl(req) + '/' });
+      return res.status(200).json({ url: portal.url });
+    }
+
+    return res.status(400).json({ error: 'Unknown action.' });
+  } catch (err) {
+    const notFound = err.status === 404 || /No such/.test(err.message);
+    return res.status(notFound ? 404 : 502).json({
+      error: notFound ? 'We couldn\'t find that Pro code.' : 'Payments are having trouble right now. Try again in a minute.'
+    });
+  }
+};
