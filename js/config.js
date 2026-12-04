@@ -17,6 +17,9 @@
     MAX_HISTORY: 200,          // messages per chat
     MAX_CONVERSATIONS: 50,     // chats kept in the sidebar
 
+    // Free users can send this many messages a day (resets at midnight). ALLINONE Pro is unlimited.
+    FREE_DAILY_MESSAGES: 50,
+
     // Local engine defaults (WebGPU / Offline Lite)
     ENGINE: {
       // 'offline-lite' | 'webgpu'

@@ -1357,6 +1357,26 @@ button { -webkit-tap-highlight-color: transparent; }
 :root[data-bob-skin="gold"] .bob-ball, :root[data-bob-skin="gold"] .bob-dents { filter: hue-rotate(45deg) saturate(1.4) brightness(1.15); }
 :root[data-bob-skin="ghost"] .bob-ball, :root[data-bob-skin="ghost"] .bob-dents { filter: grayscale(1) brightness(1.7); }
 
+/* ---------- daily free limit ---------- */
+
+.usage-left { margin: 6px 0 0; text-align: center; color: #ffc46b; font-size: 12.5px; }
+.usage-left button { border: 0; background: none; padding: 0; color: #ffd166; font: inherit; font-weight: 650; text-decoration: underline; cursor: pointer; }
+.limit-card {
+  max-width: var(--chat-max, 760px);
+  margin: 8px auto 20px;
+  padding: 16px 18px;
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  border: 1px solid #5a4a1a;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(245, 180, 0, 0.12), rgba(21, 22, 25, 0.9));
+  animation: msg-in 0.3s var(--ease-out) both;
+}
+.limit-card strong { font-size: 15px; }
+.limit-card span { color: var(--muted); font-size: 14px; }
+.limit-card .btn { margin-top: 6px; }
+
 /* ---------- animations ---------- */
 
 @keyframes fade-out {
