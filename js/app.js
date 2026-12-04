@@ -532,7 +532,14 @@
       return item;
     });
 
+    var pro = !!(ALLINONE.pro && ALLINONE.pro.isPro());
     var ours = catalog.filter(function (m) { return m.family === 'ALLINONE'; }).map(function (m) {
+      if (m.available && m.source === 'ONE' && m.pro && !pro) {
+        return {
+          id: m.id, name: m.displayName, detail: m.short || m.description, available: false,
+          badge: 'Pro', badgeKind: 'pro', needsPro: true
+        };
+      }
       if (m.available && m.source === 'ONE') {
         return {
           id: m.id, name: m.displayName, detail: m.short || m.description, available: true,
@@ -542,7 +549,7 @@
       }
       return {
         id: m.id, name: m.displayName, detail: m.short || m.description,
-        available: false, badge: 'Coming soon', badgeKind: 'soon', note: m.displayName + ' is coming soon'
+        available: false, badge: m.pro ? 'Pro · soon' : 'Coming soon', badgeKind: 'soon', note: m.displayName + ' is coming soon'
       };
     });
 
@@ -561,9 +568,9 @@
 
     var main = group([{ id: BUILT_IN.id, name: BUILT_IN.name, detail: BUILT_IN.detail, available: true }], 'Built in')
       .concat(group(recommended, 'AI models · download once'))
-      .concat(group(ours.slice(0, 1), 'ALLINONE models'));
+      .concat(group(ours.slice(0, 2), 'ALLINONE models'));
     var more = group(aiModels.filter(function (m) { return !m.recommended; }), 'More AI models')
-      .concat(group(ours.slice(1), 'ALLINONE models'));
+      .concat(group(ours.slice(2), 'ALLINONE models'));
 
     return { main: main, more: more };
   }
@@ -701,6 +708,13 @@
   function setupModelPicker() {
     refreshPicker();
     updateStatus();
+    if (ALLINONE.pro) {
+      ALLINONE.pro.onChange(function (pro) {
+        var cur = catalogModel(state.engine.modelId);
+        if (!pro && cur && cur.pro && state.engine.mode === 'webgpu') useOfflineLite(true);
+        refreshPicker();
+      });
+    }
     if (!ALLINONE.ai) return;
     cleanUpOldDownloads();
 
@@ -711,7 +725,8 @@
       var id = state.engine.modelId;
       if (state.engine.mode !== 'webgpu' || !id) return;
       var m = catalogModel(id);
-      if (m && m.available && m.source === 'ONE') restartSavedModel(id);
+      if (m && m.pro && !(ALLINONE.pro && ALLINONE.pro.isPro())) useOfflineLite(true);
+      else if (m && m.available && m.source === 'ONE') restartSavedModel(id);
       else if (!m || !m.available) useOfflineLite(true);
     });
 

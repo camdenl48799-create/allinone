@@ -33,6 +33,24 @@
       reason: 'ONE-1 is planned and has not been released. See docs/ONE-1-RELEASE-CHECKLIST.md.'
     },
     {
+      id: 'one-1-pro',
+      displayName: 'ONE-1 Pro',
+      // The bigger, smarter ONE-1 (the Full training). For ALLINONE Pro members.
+      // Upload it as models/one-1-pro/ and it turns on by itself.
+      manifestUrl: 'models/one-1-pro/manifest.json',
+      pro: true,
+      short: 'Smarter ONE-1 for Pro members',
+      family: 'ALLINONE',
+      source: 'ALLINONE',
+      sizeLabel: '—',
+      vramHintMB: null,
+      context: null,
+      available: false,
+      recommended: false,
+      description: 'The bigger, smarter ONE-1. For ALLINONE Pro members.',
+      reason: 'ONE-1 Pro has not been uploaded yet.'
+    },
+    {
       id: 'one-2',
       displayName: 'ONE-2',
       short: 'Second generation',

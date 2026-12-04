@@ -852,6 +852,11 @@
   }
 
   function pickModel(m) {
+    if (m.needsPro && ALLINONE.pro) {
+      closeModelMenu(false);
+      ALLINONE.pro.open(false);
+      return;
+    }
     if (!m.available) {
       toast(m.note || (m.name + ' is coming soon'), 3500);
       return;
