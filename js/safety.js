@@ -16,8 +16,8 @@
       .replace(/0/g, 'o')
       .replace(/[1!|]/g, 'i')
       .replace(/3/g, 'e')
-      .replace(/4@/g, 'a')
-      .replace(/5\$/g, 's')
+      .replace(/[4@]/g, 'a')
+      .replace(/[5$]/g, 's')
       .replace(/7/g, 't')
       .replace(/[^a-z\s]/g, ' ')
       .replace(/\s+/g, ' ')
@@ -96,7 +96,12 @@
           reason: '"' + name + '" is a reserved system name.'
         };
       }
-      if (findBlockedWord(name, config.NAME_BLOCKLIST)) {
+      // Also catch names with letters spaced out or split up, like "A d o l f" or "a.d.o.l.f".
+      var squashed = normalize(name).replace(/\s+/g, '');
+      var spacedOut = (config.NAME_BLOCKLIST || []).some(function (w) {
+        return normalize(w).replace(/\s+/g, '') === squashed;
+      });
+      if (spacedOut || findBlockedWord(name, config.NAME_BLOCKLIST)) {
         return {
           ok: false,
           reason: 'That name is not 13+ friendly. Please pick something else.'

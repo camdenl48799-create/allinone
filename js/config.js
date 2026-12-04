@@ -74,7 +74,7 @@
       'asshole', 'dick', 'dickhead', 'cunt', 'slut', 'whore', 'piss',
       'prick', 'wanker', 'sex', 'sexy', 'porn', 'porno', 'nsfw', 'nude',
       'nudes', 'naked', 'boob', 'boobs', 'tits', 'penis', 'vagina',
-      'horny', 'orgasm', 'rape', 'rapist', 'nazi', 'hitler', 'kkk',
+      'horny', 'orgasm', 'rape', 'rapist', 'nazi', 'hitler', 'adolf', 'kkk',
       'slur', 'retard', 'faggot', 'nigger', 'nigga', 'cocaine', 'heroin',
       'meth', 'kill', 'killer', 'murder', 'suicide'
     ],

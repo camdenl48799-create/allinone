@@ -239,3 +239,15 @@ describe('Bob hears the rest of a message that starts with hi', () => {
   });
 });
 
+
+describe('Blocked names', () => {
+  const { safety } = global.ALLINONE;
+  it('blocks Adolf, even spaced out or with numbers', () => {
+    for (const n of ['Adolf', 'ADOLF', 'A d o l f', 'a.d.o.l.f', 'Ad0lf', '4dolf']) {
+      assert.equal(safety.checkName(n).ok, false, n);
+    }
+  });
+  it('still allows normal names', () => {
+    for (const n of ['Bob', 'Nova', 'Adolfo', 'Luna']) assert.equal(safety.checkName(n).ok, true, n);
+  });
+});
