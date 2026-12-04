@@ -21,6 +21,10 @@
     // (Offline Lite). Set to true to bring back the ONE model downloads.
     ALLOW_MODEL_DOWNLOADS: false,
 
+    // ALLINONE's own AI, loaded quietly in the background (no download button or popup).
+    // Offline Lite answers until it's ready. Set to null to turn it off.
+    AUTO_MODEL: 'one-1',
+
     // Local engine defaults (WebGPU / Offline Lite)
     ENGINE: {
       // 'offline-lite' | 'webgpu'

@@ -155,6 +155,7 @@
             ALLINONE.engineCatalog.isSelectable(id) || ALLINONE.engineCatalog.isOwn(id));
         });
       }
+      if (saved.engine.preferLite === true) out.engine.preferLite = true;
       if (saved.engine.mode === 'webgpu' || saved.engine.mode === 'offline-lite') {
         out.engine.mode = saved.engine.mode;
       }
