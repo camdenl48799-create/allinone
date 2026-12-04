@@ -5,7 +5,7 @@ const { describe, it, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const route = require('../api/pro.js');
 
-function call(body, method) {
+function call(body, method, url) {
   return new Promise((resolve) => {
     const res = {
       headers: {}, code: 200,
@@ -13,7 +13,7 @@ function call(body, method) {
       status(c) { this.code = c; return this; },
       json(d) { resolve({ code: this.code, data: d }); }
     };
-    route({ method: method || 'POST', body, headers: { host: 'allinone.test' } }, res);
+    route({ method: method || 'POST', url: url || '/api/pro', body, headers: { host: 'allinone.test' } }, res);
   });
 }
 
@@ -53,6 +53,16 @@ describe('ALLINONE Pro payments', () => {
     const r = await call({ action: 'checkout' });
     assert.equal(r.code, 502);
     assert.match(r.data.stripe, /test mode/);
+  });
+
+  it('setup check shows names and yes/no, never the secret', async () => {
+    process.env['STRIPE_SECRET_KEY '] = 'x';
+    const r = await call(null, 'GET', '/api/pro?check');
+    delete process.env['STRIPE_SECRET_KEY '];
+    assert.equal(r.data.ok, true);
+    assert.equal(r.data.STRIPE_SECRET_KEY, 'starts with sk_test_');
+    assert.ok(r.data.settingNamesWithStripeOrPrice.includes('"STRIPE_SECRET_KEY "'));
+    assert.ok(!JSON.stringify(r.data).includes('sk_test_x'));
   });
 
   it('only accepts POST', async () => {

@@ -65,6 +65,29 @@ module.exports = async function proRoute(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
 
+  // Setup check: open /api/pro?check in a browser. Shows only setting NAMES and yes/no,
+  // never the secret values, so it's safe to look at or screenshot.
+  if (req.method === 'GET' && /[?&]check\b/.test(String(req.url || ''))) {
+    const names = Object.keys(process.env).filter((k) => /stripe|price/i.test(k)).sort();
+    const shape = (v) => {
+      v = String(v || '');
+      if (!v) return 'empty';
+      const t = v.trim();
+      const start = (t.match(/^[a-z]+_(live|test)_|^[a-z]+_/) || ['?'])[0];
+      return 'starts with ' + start + (t !== v ? ' (has extra spaces)' : '');
+    };
+    return res.status(200).json({
+      ok: !!(String(process.env.STRIPE_SECRET_KEY || '').trim() && String(process.env.STRIPE_PRICE_ID || '').trim()),
+      vercelEnvironment: process.env.VERCEL_ENV || 'unknown',
+      deployment: process.env.VERCEL_URL || 'unknown',
+      gitBranch: process.env.VERCEL_GIT_COMMIT_REF || 'unknown',
+      gitRepo: [process.env.VERCEL_GIT_REPO_OWNER, process.env.VERCEL_GIT_REPO_SLUG].filter(Boolean).join('/') || 'unknown',
+      STRIPE_SECRET_KEY: shape(process.env.STRIPE_SECRET_KEY),
+      STRIPE_PRICE_ID: shape(process.env.STRIPE_PRICE_ID),
+      settingNamesWithStripeOrPrice: names.map((n) => JSON.stringify(n))
+    });
+  }
+
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: 'Method not allowed.' });
