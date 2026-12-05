@@ -136,6 +136,7 @@
       userName: typeof saved.userName === 'string' ? saved.userName : '',
       personality: typeof saved.personality === 'string' ? saved.personality : ((config && config.DEFAULT_PERSONALITY) || 'friendly'),
       safeMode: saved.safeMode === false ? false : true,
+      lookup: saved.lookup === false ? false : true,
       setupComplete: saved.setupComplete === true,
       history: Array.isArray(saved.history) ? saved.history.slice() : [],
       conversations: conversations,

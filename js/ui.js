@@ -71,6 +71,7 @@
     els.settingsPersonality = $('settingsPersonality');
     els.settingsUserName = $('settingsUserName');
     els.settingsSafe = $('settingsSafe');
+    els.settingsLookup = $('settingsLookup');
     els.clearChatBtn = $('clearChatBtn');
     els.resetAppBtn = $('resetAppBtn');
 
@@ -131,6 +132,7 @@
   function inlineFormat(str) {
     var t = escapeHtml(str);
     t = t.replace(/`([^`]+)`/g, '<code>$1</code>');
+    t = t.replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
     t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
     t = t.replace(/(^|[^*])\*([^*]+)\*/g, '$1<em>$2</em>');
     return t;
@@ -563,7 +565,7 @@
     hideTyping();
   }
 
-  var TYPING_LABEL = { thinking: 'Thinking', writing: 'Writing', math: 'Doing the math' };
+  var TYPING_LABEL = { thinking: 'Thinking', writing: 'Writing', math: 'Doing the math', lookup: 'Looking it up' };
 
   function showTyping(mood) {
     if (!els.chat) return;
@@ -574,11 +576,11 @@
     wrap.className = 'msg ai typing';
     wrap.id = 'typingIndicator';
     wrap.innerHTML =
-      '<div class="avatar">' + bob.svg({ size: 28, mood: mood }) + '</div>' +
+      '<div class="avatar">' + bob.svg({ size: 28, mood: mood === 'lookup' ? 'thinking' : mood }) + '</div>' +
       '<div class="msg-body"><span class="shimmer">' + (TYPING_LABEL[mood] || 'Thinking') + '</span>' +
       '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>';
     els.chat.appendChild(wrap);
-    setBobMood(mood);
+    setBobMood(mood === 'lookup' ? 'thinking' : mood);
     refreshRetry();
     scrollToBottom();
   }
@@ -1135,6 +1137,7 @@
     if (els.settingsUserName) els.settingsUserName.value = state.userName || '';
     if (els.settingsPersonality) els.settingsPersonality.value = state.personality;
     if (els.settingsSafe) els.settingsSafe.checked = !!state.safeMode;
+    if (els.settingsLookup) els.settingsLookup.checked = state.lookup !== false;
     hideSettingsError();
   }
 
