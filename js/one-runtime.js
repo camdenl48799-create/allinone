@@ -293,6 +293,15 @@
    * Write a reply. onText(textSoFar) runs as words appear; shouldStop() can end it early.
    * Resolves { text, stopped }.
    */
+  /** How likely (log chance) the model thought this word was, before any sampling tweaks. */
+  function logProb(logits, id) {
+    var max = -Infinity;
+    for (var i = 0; i < logits.length; i++) if (logits[i] > max) max = logits[i];
+    var sum = 0;
+    for (var j = 0; j < logits.length; j++) sum += Math.exp(logits[j] - max);
+    return logits[id] - max - Math.log(sum);
+  }
+
   async function generate(model, tok, promptIds, opts, onText, shouldStop) {
     opts = opts || {};
     var end = tok.special['<|end|>'];
@@ -306,13 +315,28 @@
     for (var i = 0; i < ids.length; i++) logits = model.step(ids[i]);
     var out = [];
     var stopped = false;
+    // Confidence check: ONE scores how sure it is of each word it picks. When it's
+    // making things up, that score drops a lot. Words are held back until the first
+    // few have been checked, so an unsure answer is never shown.
+    var minConf = typeof opts.minConfidence === 'number' ? opts.minConfidence : null;
+    var checkN = opts.checkTokens || 16;
+    var confSum = 0;
+    var cleared = minConf === null;
+    function unsure() {
+      return out.length > 0 && confSum / out.length < minConf;
+    }
     for (var n = 0; n < maxNew; n++) {
       if (shouldStop && shouldStop()) { stopped = true; break; }
       var recent = out.slice(-64);
       var next = sample(logits, { temperature: opts.temperature, top_k: opts.top_k, repetition_penalty: opts.repetition_penalty, banned: banned }, recent, rand);
+      if (!cleared) confSum += logProb(logits, next);
       if (next === end) break;
       out.push(next);
-      if (onText) {
+      if (!cleared && out.length >= checkN) {
+        if (unsure()) return { text: '', stopped: false, unsure: true };
+        cleared = true;
+      }
+      if (onText && cleared) {
         var text = tok.decode(out);
         if (text.charAt(text.length - 1) !== '�') onText(text);
       }
@@ -320,6 +344,7 @@
       logits = model.step(next);
       if (opts.yieldEvery && n % opts.yieldEvery === 0) await new Promise(function (r) { setTimeout(r, 0); });
     }
+    if (!cleared && !stopped && unsure()) return { text: '', stopped: false, unsure: true };
     return { text: tok.decode(out), stopped: stopped };
   }
 

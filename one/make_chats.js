@@ -32,6 +32,8 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const SINGLE = [
   'hi', 'hello', 'hey', 'yo', 'sup', 'good morning', 'good evening', "what's up", 'hiya', 'howdy',
   'how are you', 'how are you?', 'you good?', "how's it going",
+  'how are u doing', 'how you doing?', 'hru', 'how r u', "how's your day?", 'how have you been?', 'u good?', 'wbu',
+  "you could've said good or bad", 'just say good or bad', 'answer the question', 'i asked how you are',
   'thanks', 'thank you', 'thx', 'appreciate it', 'bye', 'goodbye', 'see ya', 'good night', 'later',
   'tell me a joke', 'make me laugh', 'say something funny', 'joke please', 'got any jokes?',
   'who are you?', 'what are you', "what's your name?", 'are you a robot?', 'are you human?', 'are you real?',
@@ -64,7 +66,7 @@ const SINGLE = [
 const FLOWS = [
   ['tell me a joke', 'what?'], ['tell me a joke', 'haha', 'yes'], ['tell me a joke', 'lol'], ['joke please', 'i dont get it'],
   ['hi', 'what'], ['hi', 'how are you?', "i'm good wbu"], ['hey', 'wyd'], ['hello', 'who are you?', 'cool'],
-  ['how are you', 'meh'], ['how are you', 'good'], ["i'm bored", 'tell me a joke', 'haha'],
+  ['how are you', 'meh'], ['how are you', 'good'], ['how are u doing', 'you couldve just said good'], ['hru', 'nice'], ["i'm bored", 'tell me a joke', 'haha'],
   ['who are you?', 'who is bob?'], ['what can you do?', 'cool'], ['muhahaha', 'lol'], ['hi', 'muhahahaha'],
   ['tell me about space', 'tell me more'], ['i like music', 'go on'], ['roblox studio tips', 'thanks'],
   ["you're awesome", 'haha'], ['bruh', 'what?'], ['hi', 'tell me a joke', 'what?', 'haha']

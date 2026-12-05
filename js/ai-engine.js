@@ -191,9 +191,9 @@
                 text: function (t) {
                   if (t.length > sent) { push({ choices: [{ delta: { content: t.slice(sent) } }] }); sent = t.length; }
                 },
-                done: function (t, stopped) {
+                done: function (t, stopped, unsure) {
                   if (t.length > sent) push({ choices: [{ delta: { content: t.slice(sent) } }] });
-                  push({ choices: [{ delta: {}, finish_reason: stopped ? 'abort' : 'stop' }] });
+                  push({ choices: [{ delta: {}, finish_reason: unsure ? 'unsure' : (stopped ? 'abort' : 'stop') }] });
                   finished = true;
                   if (wake) { wake(); wake = null; }
                 },
@@ -228,7 +228,7 @@
         if (m.type === 'progress') progress({ progress: m.progress, text: 'Downloading' });
         else if (m.type === 'ready') { ready = true; resolve(oneEngine); }
         else if (m.type === 'text' && runs[m.id]) runs[m.id].text(m.text);
-        else if (m.type === 'done' && runs[m.id]) runs[m.id].done(m.text, m.stopped);
+        else if (m.type === 'done' && runs[m.id]) runs[m.id].done(m.text, m.stopped, m.unsure);
         else if (m.type === 'error') {
           if (m.id && runs[m.id]) runs[m.id].error(m.message);
           else if (!ready) { w.terminate(); reject(new Error(m.message)); }
@@ -327,6 +327,7 @@
     if (!engine || state.status !== 'ready') throw new Error('The AI model is not ready.');
     generating = true;
     var stopped = false;
+    var unsure = false;
     var text = '';
     try {
       var req = engine.kind === 'one'
@@ -341,11 +342,12 @@
           if (onText) onText(clean(text));
         }
         if (choice && choice.finish_reason === 'abort') stopped = true;
+        if (choice && choice.finish_reason === 'unsure') unsure = true;
       }
     } finally {
       generating = false;
     }
-    return { text: clean(text).trim(), stopped: stopped };
+    return { text: unsure ? '' : clean(text).trim(), stopped: stopped, unsure: unsure };
   }
 
   function stop() {

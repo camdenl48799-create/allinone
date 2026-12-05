@@ -300,7 +300,7 @@
         }, 300);
         return;
       }
-      aiReply(userText, history);
+      aiReply(userText, history, tool);
       return;
     }
 
@@ -326,7 +326,7 @@
     return 'Friendly — warm and encouraging';
   }
 
-  function aiReply(userText, history) {
+  function aiReply(userText, history, backup) {
     var run = { live: null, text: '', stopped: false, abandoned: false, blocked: false };
     aiRun = run;
     var model = ALLINONE.engineCatalog.get(state.engine.modelId);
@@ -373,6 +373,12 @@
         setBusy(false);
         ui.addMessage('system', 'Stopped. Send another message whenever you\'re ready.');
         ui.bobReact('stop', 2200);
+        return;
+      }
+      // ONE wasn't sure (it would have been making things up): let the built-in brain answer instead.
+      if (res && res.unsure && !run.live && !run.stopped) {
+        ui.hideTyping();
+        deliver(backup || { text: 'I\'m not sure about that one, and I don\'t want to make something up. Can you ask it another way?' });
         return;
       }
       ensureLive();

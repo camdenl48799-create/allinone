@@ -68,6 +68,24 @@ describe('ONE runtime', () => {
     assert.ok(seen.every((t, i) => i === 0 || t.startsWith(seen[i - 1].slice(0, -1))));
   });
 
+  it('holds back an answer it is not sure about (never shows a word of it)', async () => {
+    const model = new one.Model(manifest, one.loadWeights(manifest, weightsBuffer));
+    const seen = [];
+    const res = await one.generate(model, tok, expected.prompt,
+      { temperature: 0, repetition_penalty: 1, max_new_tokens: 40, minConfidence: 0 }, (t) => seen.push(t));
+    assert.equal(res.unsure, true);
+    assert.equal(res.text, '');
+    assert.equal(seen.length, 0);
+  });
+
+  it('answers normally when it is sure enough', async () => {
+    const model = new one.Model(manifest, one.loadWeights(manifest, weightsBuffer));
+    const res = await one.generate(model, tok, expected.prompt,
+      { temperature: 0, repetition_penalty: 1, max_new_tokens: 40, minConfidence: -1000 });
+    assert.ok(!res.unsure);
+    assert.equal(res.text, expected.greedy_text);
+  });
+
   it('splits the brain into pieces small enough for GitHub uploads', () => {
     assert.ok(manifest.parts.length > 1);
     assert.equal(manifest.parts.reduce((a, p) => a + p.bytes, 0), manifest.bytes);
