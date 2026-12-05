@@ -105,11 +105,12 @@ async function generate(msg) {
   var name = msg.name || 'Bob';
   // Put in the assistant's name, and drop any broken characters.
   var fix = function (t) { return t.replace(/<\|name\|>/g, name).replace(/\uFFFD/g, ''); };
-  var opts = Object.assign({}, manifest.sampling || {}, msg.opts || {}, { yieldEvery: 1 });
+  // minConfidence: answers scoring below this are treated as "not sure" (made-up facts score about -1.2 to -2).
+  var opts = Object.assign({ minConfidence: -0.75, checkTokens: 16 }, manifest.sampling || {}, msg.opts || {}, { yieldEvery: 1 });
   var res = await ALLINONE.one.generate(model, tok, tok.encode(msg.prompt), opts, function (text) {
     post({ type: 'text', id: msg.id, text: fix(text) });
   }, function () { return stopFlag; });
-  post({ type: 'done', id: msg.id, text: fix(res.text), stopped: res.stopped });
+  post({ type: 'done', id: msg.id, text: fix(res.text), stopped: res.stopped, unsure: !!res.unsure });
 }
 
 self.onmessage = function (e) {

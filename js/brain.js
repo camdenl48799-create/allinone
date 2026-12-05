@@ -280,11 +280,29 @@
     }
   });
 
+  // "you could've just said good", "just say good or bad", "answer the question"
+  registerIntent({
+    id: 'smalltalk.redo-status',
+    priority: 89,
+    test: function (c) {
+      return /\b(you could('?ve| have| of)( just)? (said|say)|just (say|said) (good|bad|fine|ok|okay)|(good|fine) or (bad|not)|answer (the|my) question|i (just )?asked (how|if) (you|u))\b/.test(c.text);
+    },
+    respond: function () {
+      return {
+        text: pick([
+          'Fair point 😅 I\'m good! Thanks for asking. How about you?',
+          'You\'re right, my bad! I\'m doing good. How are you?',
+          'Ha, true. Short answer: good! 😄 And you?'
+        ])
+      };
+    }
+  });
+
   registerIntent({
     id: 'status',
     priority: 88,
     test: function (c) {
-      return /^(how are you|how r u|you good|are you good|how\'s it going)\??$/.test(c.text);
+      return /^((hey|hi|yo|so|and|ok|okay)[ ,]+)?(bob[ ,]+)?(how (are|r|re|is) (you|u|ya|yall|ya'?ll)( (doing|doin'?|today|tonight|feeling|holding up))?|how('?re| are)? (you|u|ya) (doing|doin'?|been|feeling)|how have (you|u) been|hru|hbu|wbu|how about (you|u)|what about (you|u)|how('?s| is| has) (it going|everything|life|things|your day( going| been)?)|(are )?(you|u) (good|ok|okay|alright|doing (good|ok|okay|well|alright))|how do (you|u) feel|how are things)( (bob|today|bro|man|dude))?[ ?!.]*$/.test(c.text);
     },
     respond: function (c) {
       if (c.personality === 'professional') return { text: 'Operating normally, thank you for asking. How are you?' };
