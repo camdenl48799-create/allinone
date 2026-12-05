@@ -279,11 +279,39 @@
     return state.engine.mode === 'webgpu' && ALLINONE.ai && ALLINONE.ai.isReady();
   }
 
+  /** Bob doesn't know it: look it up on Wikipedia (free). Calls done(true) if he answered. */
+  function tryLookup(userText, tool, done) {
+    var topic = ALLINONE.lookup && state.lookup !== false && tool && tool.intent === 'fallback'
+      ? ALLINONE.lookup.topicOf(userText) : null;
+    if (!topic) return done(false);
+    ui.showTyping('lookup');
+    var token = ++lookupToken;
+    looking = true;
+    ALLINONE.lookup.find(topic).then(function (ans) {
+      if (token !== lookupToken) return;          // stopped or a new message came in
+      looking = false;
+      if (!ans || (state.safeMode && !safety.checkOutput(ans.text).ok)) return done(false);
+      ui.hideTyping();
+      deliver({ text: ALLINONE.lookup.reply(ans) });
+      done(true);
+    }, function () { if (token === lookupToken) { looking = false; done(false); } });
+  }
+  var lookupToken = 0;
+  var looking = false;
+
   function makeReply(userText) {
     setBusy(true);
     ui.showTyping(bob.moodFor(userText));
     var history = recentHistory(userText);
+    var first = brainReply(userText, history);
+    tryLookup(userText, first, function (answered) {
+      if (answered) return;
+      ui.showTyping(bob.moodFor(userText));
+      replyNormally(userText, history);
+    });
+  }
 
+  function replyNormally(userText, history) {
     if (aiActive()) {
       var tool = brainReply(userText, history);
       var active = catalogModel(state.engine.modelId);
@@ -423,6 +451,18 @@
    */
   function cancelReply(quiet) {
     if (!busy) return;
+
+    if (looking) {
+      looking = false;
+      lookupToken++;
+      ui.hideTyping();
+      setBusy(false);
+      if (!quiet) {
+        ui.addMessage('system', 'Stopped. Send another message whenever you\'re ready.');
+        ui.bobReact('stop', 2200);
+      }
+      return;
+    }
 
     if (pendingReply) {
       clearTimeout(pendingReply);
@@ -1018,6 +1058,14 @@
         brain.setUserName(name);
         saveState();
         ui.els.settingsUserName.value = name;
+      });
+    }
+
+    if (ui.els.settingsLookup) {
+      ui.els.settingsLookup.addEventListener('change', function () {
+        state.lookup = ui.els.settingsLookup.checked;
+        saveState();
+        ui.toast(state.lookup ? 'Bob can look things up on Wikipedia' : 'Wikipedia lookups off');
       });
     }
 
