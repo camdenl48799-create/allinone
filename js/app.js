@@ -296,11 +296,34 @@
       done(true);
     }, function () { if (token === lookupToken) { looking = false; done(false); } });
   }
+  /** "What does ... mean?" is answered from the dictionary, never guessed. */
+  function defineWord(word) {
+    ui.showTyping('lookup');
+    var token = ++lookupToken;
+    looking = true;
+    function say(text) {
+      if (token !== lookupToken) return;          // stopped or a new message came in
+      looking = false;
+      ui.hideTyping();
+      deliver({ text: text });
+    }
+    ALLINONE.lookup.define(word).then(function (entry) {
+      if (!entry) return say('I couldn\'t find "' + word + '" in the dictionary. 🤔 Can you check the spelling?');
+      if (entry.failed) return say('I couldn\'t reach the dictionary just now. Check your internet and ask me again!');
+      var isOk = state.safeMode ? function (t) { return safety.checkDefinition(t).ok; } : null;
+      say(ALLINONE.lookup.wordReply(entry, isOk) || SAFE_REFUSAL);
+    }).catch(function (err) {
+      if (global.console) console.error('[ALLINONE] Dictionary error:', err);
+      say('Something went wrong looking that up. Try again?');
+    });
+  }
   var lookupToken = 0;
   var looking = false;
 
   function makeReply(userText) {
     setBusy(true);
+    var word = ALLINONE.lookup && state.lookup !== false ? ALLINONE.lookup.wordOf(userText) : null;
+    if (word) return defineWord(word);
     ui.showTyping(bob.moodFor(userText));
     var history = recentHistory(userText);
     var first = brainReply(userText, history);
@@ -1071,7 +1094,7 @@
       ui.els.settingsLookup.addEventListener('change', function () {
         state.lookup = ui.els.settingsLookup.checked;
         saveState();
-        ui.toast(state.lookup ? 'Bob can look things up on Wikipedia' : 'Wikipedia lookups off');
+        ui.toast(state.lookup ? 'Bob can look things up on Wikipedia and Wiktionary' : 'Lookups off');
       });
     }
 
