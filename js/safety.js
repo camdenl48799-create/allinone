@@ -55,6 +55,9 @@
     return null;
   }
 
+  // Plain "sex" is allowed on its own, because "male" and "female" are defined with it.
+  var ADULT_MEANING = /\b(?:sexually|sexual (?:act|activity|arousal|desire|intercourse|partner|pleasure|relations?|services?)|(?:have|having|had|for|oral|anal) sex|sex (?:act|toy|work|worker|with)|intercourse|copulat\w*|masturbat\w*|orgasms?|ejaculat\w*|semen|erections?|penis(?:es)?|vaginas?|vulvas?|testicles?|genitals?|genitalia|prostitut\w*|pornograph\w*|erotic\w*|fetish\w*)\b/i;
+
   var ALLOWED_NAME_CHARS = /^[A-Za-z0-9 _'\-]+$/;
 
   ALLINONE.safety = {
@@ -155,6 +158,12 @@
 
     /** Check what the AI model wrote (safe mode). Same word list as messages, no length limit. */
     checkOutput: function (text) {
+      return findBlockedWord(text, config.MESSAGE_BLOCKLIST) ? { ok: false } : { ok: true };
+    },
+
+    /** One dictionary meaning (safe mode). Dictionaries include adult meanings with no warning label. */
+    checkDefinition: function (text) {
+      if (ADULT_MEANING.test(text)) return { ok: false };
       return findBlockedWord(text, config.MESSAGE_BLOCKLIST) ? { ok: false } : { ok: true };
     },
 
